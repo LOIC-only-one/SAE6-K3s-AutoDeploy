@@ -1,0 +1,25 @@
+---
+- name: Configuration GitLab VM
+  hosts: gitlab
+  become: yes
+  roles:
+    - common
+    - docker
+    - gitlab
+    - gitlab-runner
+
+- name: Configuration K3S Master
+  hosts: k3s_master
+  become: yes
+  roles:
+    - common
+    - docker
+    - k3s-master
+
+- name: Configuration K3S Clients
+  hosts: k3s_clients
+  become: yes
+  roles:
+    - common
+    - docker
+    - k3s-client

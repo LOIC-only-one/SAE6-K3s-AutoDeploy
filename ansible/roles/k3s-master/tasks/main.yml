@@ -1,0 +1,43 @@
+---
+- name: Installation de K3S Master
+  shell: |
+    curl -sfL https://get.k3s.io | sh -s - server \
+      --write-kubeconfig-mode 644 \
+      --node-ip 192.168.122.50 \
+      --flannel-iface eth0
+  args:
+    creates: /usr/local/bin/k3s
+
+- name: Attendre que K3S soit prêt
+  wait_for:
+    path: /etc/rancher/k3s/k3s.yaml
+    state: present
+    timeout: 300
+
+- name: Récupération du token K3S
+  slurp:
+    src: /var/lib/rancher/k3s/server/node-token
+  register: k3s_token
+
+- name: Sauvegarde du token localement
+  local_action:
+    module: copy
+    content: "{{ k3s_token.content | b64decode }}"
+    dest: "./k3s-token.txt"
+
+- name: Configuration de kubectl pour l'utilisateur
+  file:
+    path: "/home/{{ ansible_user }}/.kube"
+    state: directory
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    mode: '0755'
+
+- name: Copie de kubeconfig
+  copy:
+    src: /etc/rancher/k3s/k3s.yaml
+    dest: "/home/{{ ansible_user }}/.kube/config"
+    remote_src: yes
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    mode: '0600'

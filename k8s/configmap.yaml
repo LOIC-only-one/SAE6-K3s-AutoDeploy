@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: addressbook-config
+  namespace: addressbook
+data:
+  APP_PORT: "8080"
+  APP_HOST: "0.0.0.0"
+  LOG_LEVEL: "INFO"
+  CONFIG_FILE: "/app/configs/addressbook-local.yaml"

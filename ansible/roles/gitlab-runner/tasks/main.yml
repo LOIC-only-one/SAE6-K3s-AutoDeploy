@@ -1,0 +1,22 @@
+---
+- name: Téléchargement de GitLab Runner
+  get_url:
+    url: https://gitlab-runner-downloads.s3.amazonaws.com/latest/deb/gitlab-runner_amd64.deb
+    dest: /tmp/gitlab-runner.deb
+
+- name: Installation de GitLab Runner
+  apt:
+    deb: /tmp/gitlab-runner.deb
+    state: present
+
+- name: Ajout de gitlab-runner au groupe docker
+  user:
+    name: gitlab-runner
+    groups: docker
+    append: yes
+
+- name: Démarrage et activation de GitLab Runner
+  systemd:
+    name: gitlab-runner
+    state: started
+    enabled: yes

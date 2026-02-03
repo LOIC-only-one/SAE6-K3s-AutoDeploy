@@ -1,0 +1,295 @@
+terraform {
+  required_providers {
+    proxmox = {
+      source  = "telmate/proxmox"
+      version = "3.0.2-rc04"
+    }
+    local = {
+      source  = "hashicorp/local"
+      version = "~> 2.4"
+    }
+  }
+}
+
+provider "proxmox" {
+  pm_api_url          = var.proxmox_api_url
+  pm_tls_insecure     = true
+  pm_api_token_id     = var.proxmox_api_token_id
+  pm_api_token_secret = var.proxmox_api_token_secret
+}
+
+# ---------------------------- 
+# GitLab VM
+# ---------------------------- 
+resource "proxmox_vm_qemu" "gitlab" {
+  name        = "gitlab-vm"
+  target_node = var.proxmox_node
+  clone       = "vm-debian-template"
+  full_clone  = false
+  
+  agent   = 1
+  os_type = "cloud-init"
+  onboot  = true
+  
+  # Cloud-init configuration
+  ciuser     = "ubuntu"
+  cipassword = "ubuntu"
+  sshkeys    = file("/home/id00l/.ssh/id_rsa.pub")
+  ipconfig0  = "ip=dhcp"
+  nameserver = "8.8.8.8"
+  
+  cpu {
+    cores   = 2
+    sockets = 1
+    type    = "kvm64"
+  }
+  
+  memory = 2048
+  
+  # Must match template settings
+  scsihw = "virtio-scsi-single"
+  
+  # Main disk - this references the cloned disk
+  disk {
+    slot     = "scsi0"
+    size     = "32G"  # Same as template
+    type     = "disk"
+    storage  = "local-lvm"  # Same as template
+    iothread = true      # Same as template
+  }
+  
+  # Cloud-init drive
+  disk {
+    slot    = "ide2"
+    type    = "cloudinit"
+    storage = var.storage_name
+  }
+  
+  network {
+    id     = 0
+    model  = "virtio"
+    bridge = "vmbr0"
+  }
+  
+  # Boot configuration - matches template
+  boot    = "order=scsi0"
+  
+  lifecycle {
+    ignore_changes = [
+      network,
+    ]
+  }
+}
+
+# ---------------------------- 
+# K3S Master
+# ---------------------------- 
+resource "proxmox_vm_qemu" "k3s_master" {
+  name        = "k3s-master"
+  target_node = var.proxmox_node
+  clone       = "vm-debian-template"
+  full_clone  = false
+  
+  agent   = 1
+  os_type = "cloud-init"
+  onboot  = true
+  
+  ciuser     = "ubuntu"
+  cipassword = "ubuntu"
+  sshkeys    = file("/home/id00l/.ssh/id_rsa.pub")
+  ipconfig0  = "ip=dhcp"
+  nameserver = "8.8.8.8"
+  
+  cpu {
+    cores   = 2
+    sockets = 1
+    type    = "kvm64"
+  }
+  
+  memory = 1536
+  scsihw = "virtio-scsi-single"
+  
+  disk {
+    slot     = "scsi0"
+    size     = "32G"
+    type     = "disk"
+    storage  = "local-lvm"
+    iothread = true
+  }
+  
+  disk {
+    slot    = "ide2"
+    type    = "cloudinit"
+    storage = var.storage_name
+  }
+  
+  network {
+    id     = 0
+    model  = "virtio"
+    bridge = "vmbr0"
+  }
+  
+  boot = "order=scsi0"
+  
+  lifecycle {
+    ignore_changes = [
+      network,
+    ]
+  }
+}
+
+# ---------------------------- 
+# K3S Client 1
+# ---------------------------- 
+resource "proxmox_vm_qemu" "k3s_client1" {
+  name        = "k3s-client1"
+  target_node = var.proxmox_node
+  clone       = "vm-debian-template"
+  full_clone  = false
+  
+  agent   = 1
+  os_type = "cloud-init"
+  onboot  = true
+  
+  ciuser     = "ubuntu"
+  cipassword = "ubuntu"
+  sshkeys    = file("/home/id00l/.ssh/id_rsa.pub")
+  ipconfig0  = "ip=dhcp"
+  nameserver = "8.8.8.8"
+  
+  cpu {
+    cores   = 1
+    sockets = 1
+    type    = "kvm64"
+  }
+  
+  memory = 1024
+  scsihw = "virtio-scsi-single"
+  
+  disk {
+    slot     = "scsi0"
+    size     = "32G"
+    type     = "disk"
+    storage  = "local-lvm"
+    iothread = true
+  }
+  
+  disk {
+    slot    = "ide2"
+    type    = "cloudinit"
+    storage = var.storage_name
+  }
+  
+  network {
+    id     = 0
+    model  = "virtio"
+    bridge = "vmbr0"
+  }
+  
+  boot = "order=scsi0"
+  
+  lifecycle {
+    ignore_changes = [
+      network,
+    ]
+  }
+}
+
+# ---------------------------- 
+# K3S Client 2
+# ---------------------------- 
+resource "proxmox_vm_qemu" "k3s_client2" {
+  name        = "k3s-client2"
+  target_node = var.proxmox_node
+  clone       = "vm-debian-template"
+  full_clone  = false
+  
+  agent   = 1
+  os_type = "cloud-init"
+  onboot  = true
+  
+  ciuser     = "ubuntu"
+  cipassword = "ubuntu"
+  sshkeys    = file("/home/id00l/.ssh/id_rsa.pub")
+  ipconfig0  = "ip=dhcp"
+  nameserver = "8.8.8.8"
+  
+  cpu {
+    cores   = 1
+    sockets = 1
+    type    = "kvm64"
+  }
+  
+  memory = 1024
+  scsihw = "virtio-scsi-single"
+  
+  disk {
+    slot     = "scsi0"
+    size     = "32G"
+    type     = "disk"
+    storage  = "local-lvm"
+    iothread = true
+  }
+  
+  disk {
+    slot    = "ide2"
+    type    = "cloudinit"
+    storage = var.storage_name
+  }
+  
+  network {
+    id     = 0
+    model  = "virtio"
+    bridge = "vmbr0"
+  }
+  
+  boot = "order=scsi0"
+  
+  lifecycle {
+    ignore_changes = [
+      network,
+    ]
+  }
+}
+
+# ---------------------------- 
+# Ansible Inventory
+# ---------------------------- 
+resource "local_file" "ansible_inventory" {
+  filename = "${path.module}/../ansible/inventory.ini"
+  content  = <<-EOT
+    # Auto-generated by Terraform on ${timestamp()}
+    
+    [all:vars]
+    ansible_user=ubuntu
+    ansible_become=yes
+    ansible_become_method=sudo
+    ansible_python_interpreter=/usr/bin/python3
+    ansible_ssh_common_args='-o StrictHostKeyChecking=no'
+    
+    [gitlab]
+    gitlab-vm ansible_host=${proxmox_vm_qemu.gitlab.default_ipv4_address}
+    
+    [k3s_master]
+    k3s-master ansible_host=${proxmox_vm_qemu.k3s_master.default_ipv4_address}
+    
+    [k3s_clients]
+    k3s-client1 ansible_host=${proxmox_vm_qemu.k3s_client1.default_ipv4_address}
+    k3s-client2 ansible_host=${proxmox_vm_qemu.k3s_client2.default_ipv4_address}
+    
+    [k3s:children]
+    k3s_master
+    k3s_clients
+    
+    [infrastructure:children]
+    gitlab
+    k3s
+  EOT
+  
+  depends_on = [
+    proxmox_vm_qemu.gitlab,
+    proxmox_vm_qemu.k3s_master,
+    proxmox_vm_qemu.k3s_client1,
+    proxmox_vm_qemu.k3s_client2
+  ]
+}
