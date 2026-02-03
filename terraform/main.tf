@@ -19,7 +19,10 @@ provider "proxmox" {
 }
 
 # ---------------------------- 
-# GitLab VM
+# GitLab VM - Configuration ultra-optimisée
+# - 2GB RAM, 2 vCPU pour GitLab CE + Registry Docker + Runner
+# - Runner configuré en mode mono-tâche, sans tags (accepte tous les jobs)
+# - Registry Docker intégré pour les images CI/CD
 # ---------------------------- 
 resource "proxmox_vm_qemu" "gitlab" {
   name        = "gitlab-vm"
@@ -286,6 +289,19 @@ resource "local_file" "ansible_inventory" {
     k3s
   EOT
   
+  # Vérification de la connectivité SSH avant d'exécuter Ansible
+  provisioner "local-exec" {
+    command = "sleep 60 && for host in ${proxmox_vm_qemu.gitlab.default_ipv4_address} ${proxmox_vm_qemu.k3s_master.default_ipv4_address} ${proxmox_vm_qemu.k3s_client1.default_ipv4_address} ${proxmox_vm_qemu.k3s_client2.default_ipv4_address}; do until ssh -o StrictHostKeyChecking=no -o ConnectTimeout=5 ubuntu@$host 'echo SSH OK'; do echo 'Waiting for SSH on '$host; sleep 5; done; done"
+    when    = "create"
+  }
+
+  # Lance le playbook Ansible après la création de l'inventaire
+  provisioner "local-exec" {
+    command = "cd ${path.module}/../ansible && ansible-playbook -i inventory.ini site.yml --timeout=300 -v"
+    when    = "create"
+  }
+  
+  # Attendre que les VMs soient prêtes avant d'exécuter Ansible
   depends_on = [
     proxmox_vm_qemu.gitlab,
     proxmox_vm_qemu.k3s_master,
