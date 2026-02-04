@@ -1,8 +1,15 @@
 ---
 - name: Installation de K3S Client
   shell: |
-    curl -sfL https://get.k3s.io | K3S_URL=https://192.168.122.50:6443 \
+    curl -sfL https://get.k3s.io | K3S_URL=https://{{ hostvars['k3s-master']['ansible_host'] }}:6443 \
       K3S_TOKEN="{{ hostvars['k3s-master']['k3s_token']['content'] | b64decode | trim }}" sh -
   args:
-    creates: /usr/local/bin/k3s
+    creates: /etc/systemd/system/k3s-agent.service
+  when: hostvars['k3s-master']['k3s_token'] is defined
+
+- name: Démarrage du service K3S agent
+  systemd:
+    name: k3s-agent
+    state: started
+    enabled: yes
   when: hostvars['k3s-master']['k3s_token'] is defined

@@ -3,8 +3,8 @@
   shell: |
     curl -sfL https://get.k3s.io | sh -s - server \
       --write-kubeconfig-mode 644 \
-      --node-ip 192.168.122.50 \
-      --flannel-iface eth0
+      --tls-san {{ ansible_host }} \
+      --node-ip {{ ansible_host }}
   args:
     creates: /usr/local/bin/k3s
 
