@@ -47,7 +47,7 @@ resource "proxmox_vm_qemu" "gitlab" {
     type    = "kvm64"
   }
   
-  memory = 2048
+  memory = 8192
   
   # Must match template settings
   scsihw = "virtio-scsi-single"
@@ -265,11 +265,12 @@ resource "local_file" "ansible_inventory" {
     
     [all:vars]
     ansible_user=toto
-    ansible_password=toto
+    ansible_ssh_private_key_file=/home/id00l/.ssh/id_rsa
     ansible_become=yes
     ansible_become_method=sudo
+    ansible_become_password=toto
     ansible_python_interpreter=/usr/bin/python3
-    ansible_ssh_common_args='-o StrictHostKeyChecking=no'
+    ansible_ssh_common_args='-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null'
     
     [gitlab]
     gitlab-vm ansible_host=${proxmox_vm_qemu.gitlab.default_ipv4_address}
@@ -293,13 +294,13 @@ resource "local_file" "ansible_inventory" {
   # Vérification de la connectivité SSH avant d'exécuter Ansible
   provisioner "local-exec" {
     command = "sleep 60 && for host in ${proxmox_vm_qemu.gitlab.default_ipv4_address} ${proxmox_vm_qemu.k3s_master.default_ipv4_address} ${proxmox_vm_qemu.k3s_client1.default_ipv4_address} ${proxmox_vm_qemu.k3s_client2.default_ipv4_address}; do until ssh -o StrictHostKeyChecking=no -o ConnectTimeout=5 toto@$host 'echo SSH OK'; do echo 'Waiting for SSH on '$host; sleep 5; done; done"
-    when    = "create"
+    when = create
   }
 
   # Lance le playbook Ansible après la création de l'inventaire
   provisioner "local-exec" {
     command = "cd ${path.module}/../ansible && ansible-playbook -i inventory.ini site.yml --timeout=300 -v"
-    when    = "create"
+    when = create
   }
   
   # Attendre que les VMs soient prêtes avant d'exécuter Ansible

@@ -1,22 +1,32 @@
 ---
-- name: Téléchargement de GitLab Runner
-  get_url:
-    url: https://gitlab-runner-downloads.s3.amazonaws.com/latest/deb/gitlab-runner_amd64.deb
-    dest: /tmp/gitlab-runner.deb
-
-- name: Installation de GitLab Runner
-  apt:
-    deb: /tmp/gitlab-runner.deb
-    state: present
-
-- name: Ajout de gitlab-runner au groupe docker
-  user:
+- name: Démarrage de GitLab Runner en Docker
+  docker_container:
     name: gitlab-runner
-    groups: docker
-    append: yes
-
-- name: Démarrage et activation de GitLab Runner
-  systemd:
-    name: gitlab-runner
+    image: gitlab/gitlab-runner:latest
+    restart_policy: unless-stopped
+    volumes:
+      - /srv/gitlab-runner/config:/etc/gitlab-runner
+      - /var/run/docker.sock:/var/run/docker.sock
     state: started
-    enabled: yes
+
+- name: Création du répertoire de configuration
+  file:
+    path: /srv/gitlab-runner/config
+    state: directory
+    mode: '0755'
+
+- name: Message d'information pour l'enregistrement du runner
+  debug:
+    msg: |
+      GitLab Runner est démarré. Pour l'enregistrer :
+      1. Récupérez le token depuis GitLab (Admin > CI/CD > Runners)
+      2. Exécutez : docker exec -it gitlab-runner gitlab-runner register \
+           --non-interactive \
+           --url "http://{{ ansible_host }}" \
+           --registration-token "YOUR_TOKEN" \
+           --executor "docker" \
+           --docker-image "docker:latest" \
+           --docker-volumes "/var/run/docker.sock:/var/run/docker.sock" \
+           --docker-privileged \
+           --run-untagged=true \
+           --locked=false

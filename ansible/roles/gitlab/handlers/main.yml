@@ -1,0 +1,6 @@
+---
+- name: Reconfigure GitLab
+  shell: gitlab-ctl reconfigure
+  
+- name: Restart GitLab
+  shell: gitlab-ctl restart

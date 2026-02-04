@@ -19,11 +19,9 @@
     src: /var/lib/rancher/k3s/server/node-token
   register: k3s_token
 
-- name: Sauvegarde du token localement
-  local_action:
-    module: copy
-    content: "{{ k3s_token.content | b64decode }}"
-    dest: "./k3s-token.txt"
+- name: Affichage du token K3S (pour debug)
+  debug:
+    msg: "Token K3S récupéré avec succès"
 
 - name: Configuration de kubectl pour l'utilisateur
   file:

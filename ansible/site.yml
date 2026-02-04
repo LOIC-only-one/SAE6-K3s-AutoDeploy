@@ -4,8 +4,8 @@
   become: yes
   roles:
     - common
-    - docker
     - gitlab
+    - docker
     - gitlab-runner
 
 - name: Configuration K3S Master

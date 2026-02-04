@@ -1,5 +1,5 @@
 ---
-- name: Installation des dépendances GitLab
+- name: Installation des dépendances pour GitLab
   apt:
     name:
       - curl
@@ -9,44 +9,57 @@
       - perl
       - postfix
     state: present
+    update_cache: yes
 
-- name: Téléchargement du script d'installation GitLab
-  get_url:
-    url: https://packages.gitlab.com/install/repositories/gitlab/gitlab-ce/script.deb.sh
-    dest: /tmp/gitlab-install.sh
-    mode: '0755'
+- name: "==> Étape 1/5: Ajout du repository GitLab"
+  debug:
+    msg: "Téléchargement et ajout du repository officiel GitLab CE..."
 
-- name: Exécution du script d'installation GitLab
-  shell: /tmp/gitlab-install.sh
+- name: Ajout du repository GitLab
+  shell: |
+    curl -sS https://packages.gitlab.com/install/repositories/gitlab/gitlab-ce/script.deb.sh | bash
   args:
     creates: /etc/apt/sources.list.d/gitlab_gitlab-ce.list
 
-- name: Configuration de l'URL externe GitLab
-  lineinfile:
-    path: /etc/gitlab/gitlab.rb
-    regexp: '^external_url'
-    line: "external_url 'http://192.168.122.124'"
-    create: yes
+- name: "==> Étape 2/5: Installation du package GitLab CE"
+  debug:
+    msg: "Installation du package gitlab-ce (peut prendre 2-3 minutes)..."
 
-- name: Installation de GitLab CE
+- name: Installation de GitLab CE (sans configuration automatique)
   apt:
     name: gitlab-ce
     state: present
-    update_cache: yes
+  environment:
+    GITLAB_SKIP_RECONFIGURE: "true"
 
-- name: Configuration de GitLab
+- name: "==> Étape 3/5: Déploiement de la configuration"
+  debug:
+    msg: "Déploiement du fichier de configuration optimisé pour 2GB RAM..."
+
+- name: Configuration GitLab optimisée pour 2GB RAM
+  template:
+    src: gitlab.rb.j2
+    dest: /etc/gitlab/gitlab.rb
+    mode: '0600'
+
+- name: "==> Étape 4/5: Configuration initiale de GitLab"
+  debug:
+    msg: "Lancement de gitlab-ctl reconfigure (peut prendre 3-5 minutes)..."
+
+- name: Configuration initiale de GitLab (première fois seulement)
   shell: gitlab-ctl reconfigure
   args:
     creates: /var/opt/gitlab/bootstrapped
+  register: gitlab_reconfigure
 
-- name: Activation de la registry Docker dans GitLab
-  lineinfile:
-    path: /etc/gitlab/gitlab.rb
-    line: "{{ item }}"
-    create: yes
-  loop:
-    - "registry_external_url 'http://192.168.122.124:5000'"
-    - "gitlab_rails['registry_enabled'] = true"
+- name: "==> Étape 5/5: Vérification du démarrage"
+  debug:
+    msg: "Attente du démarrage complet de GitLab sur le port 80..."
 
-- name: Reconfiguration de GitLab après registry
-  shell: gitlab-ctl reconfigure
+- name: Attente du démarrage de GitLab (peut prendre 2-3 minutes)
+  wait_for:
+    host: "{{ ansible_host }}"
+    port: 80
+    delay: 30
+    timeout: 300
+  when: gitlab_reconfigure.changed
