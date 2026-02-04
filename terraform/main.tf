@@ -35,8 +35,8 @@ resource "proxmox_vm_qemu" "gitlab" {
   onboot  = true
   
   # Cloud-init configuration
-  ciuser     = "ubuntu"
-  cipassword = "ubuntu"
+  ciuser     = "toto"
+  cipassword = "toto"
   sshkeys    = file("/home/id00l/.ssh/id_rsa.pub")
   ipconfig0  = "ip=dhcp"
   nameserver = "8.8.8.8"
@@ -97,8 +97,8 @@ resource "proxmox_vm_qemu" "k3s_master" {
   os_type = "cloud-init"
   onboot  = true
   
-  ciuser     = "ubuntu"
-  cipassword = "ubuntu"
+  ciuser     = "toto"
+  cipassword = "toto"
   sshkeys    = file("/home/id00l/.ssh/id_rsa.pub")
   ipconfig0  = "ip=dhcp"
   nameserver = "8.8.8.8"
@@ -154,8 +154,8 @@ resource "proxmox_vm_qemu" "k3s_client1" {
   os_type = "cloud-init"
   onboot  = true
   
-  ciuser     = "ubuntu"
-  cipassword = "ubuntu"
+  ciuser     = "toto"
+  cipassword = "toto"
   sshkeys    = file("/home/id00l/.ssh/id_rsa.pub")
   ipconfig0  = "ip=dhcp"
   nameserver = "8.8.8.8"
@@ -211,8 +211,8 @@ resource "proxmox_vm_qemu" "k3s_client2" {
   os_type = "cloud-init"
   onboot  = true
   
-  ciuser     = "ubuntu"
-  cipassword = "ubuntu"
+  ciuser     = "toto"
+  cipassword = "toto"
   sshkeys    = file("/home/id00l/.ssh/id_rsa.pub")
   ipconfig0  = "ip=dhcp"
   nameserver = "8.8.8.8"
@@ -292,7 +292,7 @@ resource "local_file" "ansible_inventory" {
   
   # Vérification de la connectivité SSH avant d'exécuter Ansible
   provisioner "local-exec" {
-    command = "sleep 60 && for host in ${proxmox_vm_qemu.gitlab.default_ipv4_address} ${proxmox_vm_qemu.k3s_master.default_ipv4_address} ${proxmox_vm_qemu.k3s_client1.default_ipv4_address} ${proxmox_vm_qemu.k3s_client2.default_ipv4_address}; do until ssh -o StrictHostKeyChecking=no -o ConnectTimeout=5 ubuntu@$host 'echo SSH OK'; do echo 'Waiting for SSH on '$host; sleep 5; done; done"
+    command = "sleep 60 && for host in ${proxmox_vm_qemu.gitlab.default_ipv4_address} ${proxmox_vm_qemu.k3s_master.default_ipv4_address} ${proxmox_vm_qemu.k3s_client1.default_ipv4_address} ${proxmox_vm_qemu.k3s_client2.default_ipv4_address}; do until ssh -o StrictHostKeyChecking=no -o ConnectTimeout=5 toto@$host 'echo SSH OK'; do echo 'Waiting for SSH on '$host; sleep 5; done; done"
     when    = "create"
   }
 
