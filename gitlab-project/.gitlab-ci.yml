@@ -22,7 +22,7 @@ test:unit:
   stage: test
   image: python:3.9-slim
   before_script:
-    - cd tutorial-python-microservice-tornado-master
+    - cd tornado-server
     - pip install -r requirements.txt
     - pip install pytest pytest-cov
   script:
@@ -41,7 +41,7 @@ test:integration:
   stage: test
   image: python:3.9-slim
   before_script:
-    - cd tutorial-python-microservice-tornado-master
+    - cd tornado-server
     - pip install -r requirements.txt
     - pip install pytest
   script:
