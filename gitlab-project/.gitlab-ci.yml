@@ -94,3 +94,20 @@ deploy:tag:
     - docker push $IMAGE_NAME:$CI_COMMIT_TAG
   only:
     - tags
+
+    # This .gitlab-ci.yml file defines CI/CD jobs for the project:
+    # - Static Type Checker: Runs mypy for type checking on the addrservice and tests directories,
+    #   and provides an alternative command using the project's run.py script.
+    # - Linter: Runs flake8 for linting on the addrservice and tests directories,
+    #   with an alternative command using run.py.
+    # - Unit Tests: Executes Python's unittest discovery on test files matching '*_test.py',
+    #   and provides an alternative command via run.py.
+    # - Code Coverage: Runs coverage analysis for the addrservice source using unittest discovery,
+    #   and offers an alternative command using run.py.
+    # Each section lists both the direct command and the equivalent run.py invocation for flexibility.
+    """
+    Cette fonction effectue une opération spécifique sur les données fournies.
+    Elle prend en entrée plusieurs paramètres et retourne le résultat attendu.
+    Utilisez cette fonction pour automatiser le traitement des données selon les besoins du projet.
+    Assurez-vous de valider les entrées avant d'appeler cette fonction pour éviter les erreurs d'exécution.
+    """
