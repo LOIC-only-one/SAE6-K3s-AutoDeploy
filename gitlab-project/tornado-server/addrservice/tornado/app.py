@@ -106,6 +106,14 @@ class BaseRequestHandler(tornado.web.RequestHandler):
             )
 
 
+class HealthCheckHandler(BaseRequestHandler):
+    """Handler pour le health check endpoint - CRITIQUE pour Kubernetes"""
+    def get(self):
+        self.set_status(200)
+        self.set_header('Content-Type', 'application/json')
+        self.finish({'status': 'ok', 'service': 'addressbook-api'})
+
+
 class DefaultRequestHandler(BaseRequestHandler):
     def initialize(  # type: ignore
         self,
@@ -216,6 +224,10 @@ def make_addrservice_app(
 
     app = tornado.web.Application(
         [
+            # Health check endpoint - CRITIQUE pour K8s readiness/liveness probes
+            (r'/health/?', HealthCheckHandler,
+                dict(service=service, config=config, logger=logger)),
+            
             # Address Book endpoints
             (ADDRESSBOOK_REGEX, AddressBookRequestHandler,
                 dict(service=service, config=config, logger=logger)),
