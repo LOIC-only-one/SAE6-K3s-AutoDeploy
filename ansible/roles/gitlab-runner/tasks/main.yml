@@ -1,4 +1,16 @@
 ---
+- name: Création du répertoire de configuration GitLab Runner
+  file:
+    path: /srv/gitlab-runner/config
+    state: directory
+    mode: '0755'
+
+- name: Arrêter et supprimer le container existant pour appliquer la nouvelle config
+  docker_container:
+    name: gitlab-runner
+    state: absent
+  ignore_errors: yes
+
 - name: Démarrage de GitLab Runner en Docker
   docker_container:
     name: gitlab-runner
@@ -7,26 +19,51 @@
     volumes:
       - /srv/gitlab-runner/config:/etc/gitlab-runner
       - /var/run/docker.sock:/var/run/docker.sock
+    etc_hosts:
+      gitlab.maurer.local: "{{ ansible_host }}"
     state: started
 
-- name: Création du répertoire de configuration
-  file:
-    path: /srv/gitlab-runner/config
-    state: directory
-    mode: '0755'
+- name: Attendre que le runner soit prêt
+  pause:
+    seconds: 5
 
-- name: Message d'information pour l'enregistrement du runner
+- name: Vérifier si le runner est déjà enregistré
+  shell: docker exec gitlab-runner gitlab-runner list 2>&1 | grep -q "Executor"
+  register: runner_registered
+  ignore_errors: yes
+  changed_when: false
+
+- name: Enregistrer le GitLab Runner automatiquement
+  shell: |
+    docker exec gitlab-runner gitlab-runner register \
+      --non-interactive \
+      --url "http://{{ gitlab_domain }}" \
+      --token "{{ gitlab_runner_token }}" \
+      --executor "docker" \
+      --docker-image "docker:24-dind" \
+      --docker-volumes "/var/run/docker.sock:/var/run/docker.sock" \
+      --docker-privileged \
+      --docker-network-mode "host"
+  register: runner_registration
+  when: runner_registered.rc != 0
+
+- name: Afficher le statut de l'enregistrement
   debug:
-    msg: |
-      GitLab Runner est démarré. Pour l'enregistrer :
-      1. Récupérez le token depuis GitLab (Admin > CI/CD > Runners)
-      2. Exécutez : docker exec -it gitlab-runner gitlab-runner register \
-           --non-interactive \
-           --url "http://{{ ansible_host }}" \
-           --registration-token "YOUR_TOKEN" \
-           --executor "docker" \
-           --docker-image "docker:latest" \
-           --docker-volumes "/var/run/docker.sock:/var/run/docker.sock" \
-           --docker-privileged \
-           --run-untagged=true \
-           --locked=false
+    msg:
+      - "==========================================="
+      - "GitLab Runner enregistré avec succès !"
+      - "URL: http://{{ gitlab_domain }}"
+      - "Executor: docker"
+      - "Tags: docker, ansible"
+      - "Run untagged: true"
+      - "==========================================="
+  when: runner_registration.changed
+
+- name: Lister les runners enregistrés
+  shell: docker exec gitlab-runner gitlab-runner list
+  register: runner_list
+  changed_when: false
+
+- name: Afficher les runners
+  debug:
+    msg: "{{ runner_list.stdout_lines }}"

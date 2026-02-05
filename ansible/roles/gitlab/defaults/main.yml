@@ -1,0 +1,20 @@
+---
+# Variables par défaut pour le rôle GitLab
+
+# Nom de domaine GitLab
+gitlab_domain: "gitlab.maurer.local"
+
+# Mot de passe root GitLab (à surcharger dans site.yml ou inventory)
+gitlab_root_password: "ChangeMe123!"
+
+# Token API GitLab (doit être défini, 20+ caractères recommandés)
+gitlab_api_token: "glpat-{{ lookup('password', '/dev/null length=20 chars=ascii_letters,digits') }}"
+
+# Nom du projet à créer automatiquement
+gitlab_project_name: "tornado-server"
+
+# Description du projet (optionnel)
+gitlab_project_description: "Projet Tornado Server déployé automatiquement"
+
+# Visibilité du projet : private, internal, ou public
+gitlab_project_visibility: "private"

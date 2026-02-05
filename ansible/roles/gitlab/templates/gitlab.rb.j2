@@ -1,5 +1,5 @@
 ## GitLab configuration optimisée pour 2GB RAM
-external_url 'http://{{ ansible_host }}'
+external_url 'http://{{ gitlab_domain }}'
 
 # Optimisation pour 2GB RAM
 puma['worker_processes'] = 0
@@ -10,7 +10,7 @@ puma['per_worker_max_memory_mb'] = 1024
 sidekiq['max_memory_mb'] = 900
 
 # Registry Docker
-registry_external_url 'http://{{ ansible_host }}:5000'
+registry_external_url 'http://{{ gitlab_domain }}:5000'
 gitlab_rails['registry_enabled'] = true
 
 # Désactivation des fonctionnalités non essentielles

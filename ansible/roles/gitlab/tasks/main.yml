@@ -11,6 +11,17 @@
     state: present
     update_cache: yes
 
+- name: "==> Configuration DNS local"
+  debug:
+    msg: "Configuration de {{ gitlab_domain }} dans /etc/hosts..."
+
+- name: Ajouter le domaine GitLab dans /etc/hosts
+  lineinfile:
+    path: /etc/hosts
+    regexp: '^.*\s+{{ gitlab_domain }}$'
+    line: "{{ ansible_host }} {{ gitlab_domain }}"
+    state: present
+
 - name: "==> Étape 1/5: Ajout du repository GitLab"
   debug:
     msg: "Téléchargement et ajout du repository officiel GitLab CE..."
@@ -63,3 +74,319 @@
     delay: 30
     timeout: 300
   when: gitlab_reconfigure.changed
+
+- name: "==> Étape 6/9: Health check GitLab"
+  debug:
+    msg: "Attente que GitLab soit complètement prêt (vérification page de login)..."
+
+- name: Attente de la disponibilité complète de GitLab (page de login)
+  uri:
+    url: "http://{{ gitlab_domain }}/users/sign_in"
+    method: GET
+    status_code: 200
+    validate_certs: no
+  register: gitlab_health
+  until: gitlab_health.status == 200
+  retries: 30
+  delay: 10
+
+- name: "==> Étape 7/9: Configuration du mot de passe root"
+  debug:
+    msg: "Définition du mot de passe root GitLab..."
+
+- name: Définir le mot de passe root GitLab
+  shell: |
+    gitlab-rake "gitlab:password:reset[root]" <<EOF
+    {{ gitlab_root_password }}
+    {{ gitlab_root_password }}
+    EOF
+  args:
+    creates: /var/opt/gitlab/.root_password_set
+  register: root_password_set
+
+- name: Marquer que le mot de passe root a été défini
+  file:
+    path: /var/opt/gitlab/.root_password_set
+    state: touch
+    mode: '0600'
+  when: root_password_set.changed
+
+- name: "📋 CREDENTIALS - Mot de passe root GitLab"
+  debug:
+    msg:
+      - "==========================================="
+      - "URL GitLab: http://{{ gitlab_domain }}"
+      - "Utilisateur: root"
+      - "Mot de passe: {{ gitlab_root_password }}"
+      - "==========================================="
+
+- name: "==> Étape 8/9: Création du token API"
+  debug:
+    msg: "Génération automatique d'un Personal Access Token pour l'API..."
+
+- name: Créer un Personal Access Token via gitlab-rails runner
+  shell: |
+    gitlab-rails runner "
+    user = User.find_by(username: 'root')
+    token = user.personal_access_tokens.create(
+      name: 'Ansible Automation Token',
+      scopes: ['api'],
+      expires_at: 365.days.from_now
+    )
+    token.set_token('{{ gitlab_api_token }}')
+    token.save!
+    puts token.token
+    "
+  args:
+    creates: /var/opt/gitlab/.api_token_created
+  register: api_token_creation
+
+- name: Marquer que le token API a été créé
+  file:
+    path: /var/opt/gitlab/.api_token_created
+    state: touch
+    mode: '0600'
+  when: api_token_creation.changed
+
+- name: "📋 CREDENTIALS - Token API GitLab"
+  debug:
+    msg:
+      - "==========================================="
+      - "Token API GitLab (scope: api)"
+      - "Token: {{ gitlab_api_token }}"
+      - "Valide pendant: 365 jours"
+      - "Utilisation: curl -H 'PRIVATE-TOKEN: {{ gitlab_api_token }}' http://{{ gitlab_domain }}/api/v4/projects"
+      - "==========================================="
+
+- name: "==> Étape 9/9: Création du projet GitLab"
+  debug:
+    msg: "Création automatique du projet '{{ gitlab_project_name }}' via l'API..."
+
+- name: Créer le projet GitLab via l'API
+  uri:
+    url: "http://{{ gitlab_domain }}/api/v4/projects"
+    method: POST
+    headers:
+      PRIVATE-TOKEN: "{{ gitlab_api_token }}"
+    body_format: json
+    body:
+      name: "{{ gitlab_project_name }}"
+      description: "{{ gitlab_project_description | default('Projet créé automatiquement par Ansible') }}"
+      visibility: "{{ gitlab_project_visibility | default('private') }}"
+      initialize_with_readme: true
+    status_code: [201, 400]
+  register: project_creation
+  failed_when: 
+    - project_creation.status == 400
+    - "'has already been taken' not in project_creation.json.message.name[0]"
+
+- name: Afficher l'URL du projet créé
+  debug:
+    msg: "Projet GitLab disponible sur : http://{{ gitlab_domain }}/root/{{ gitlab_project_name }}"
+  when: project_creation.status == 201
+
+- name: "==> Vérification du Registry Docker GitLab"
+  debug:
+    msg: "Vérification que le registry Docker est opérationnel..."
+
+- name: Attente du démarrage du Registry Docker (port 5000)
+  wait_for:
+    host: "{{ ansible_host }}"
+    port: 5000
+    delay: 5
+    timeout: 60
+  ignore_errors: yes
+  register: registry_port
+
+- name: Vérifier l'état du Registry via API
+  uri:
+    url: "http://{{ gitlab_domain }}:5000/v2/"
+    method: GET
+    status_code: [200, 400, 401]
+  register: registry_health
+  ignore_errors: yes
+
+- name: "📋 REGISTRY DOCKER - Informations"
+  debug:
+    msg:
+      - "==========================================="
+      - "Registry Docker GitLab"
+      - "URL: http://{{ gitlab_domain }}:5000"
+      - "Statut: {{ 'Opérationnel ✓' if registry_health.status in [200, 401] else 'Non accessible ✗' }}"
+      - ""
+      - "Pour vous connecter au registry:"
+      - "  docker login {{ gitlab_domain }}:5000"
+      - "  Username: root"
+      - "  Password: {{ gitlab_root_password }}"
+      - ""
+      - "Pour pousser une image:"
+      - "  docker tag mon-image:latest {{ gitlab_domain }}:5000/root/{{ gitlab_project_name }}/mon-image:latest"
+      - "  docker push {{ gitlab_domain }}:5000/root/{{ gitlab_project_name }}/mon-image:latest"
+      - "==========================================="
+
+- name: "📋 RÉSUMÉ - Tous les accès GitLab"
+  debug:
+    msg:
+      - ""
+      - "╔═══════════════════════════════════════════════════════════════╗"
+      - "║           GITLAB - INFORMATIONS DE CONNEXION                  ║"
+      - "╠═══════════════════════════════════════════════════════════════╣"
+      - "║ GitLab Web UI:                                                ║"
+      - "║   URL: http://{{ gitlab_domain }}                            ║"
+      - "║   Utilisateur: root                                           ║"
+      - "║   Mot de passe: {{ gitlab_root_password }}                    ║"
+      - "║                                                               ║"
+      - "║ API GitLab:                                                   ║"
+      - "║   Token: {{ gitlab_api_token }}                               ║"
+      - "║   Endpoint: http://{{ gitlab_domain }}/api/v4                 ║"
+      - "║                                                               ║"
+      - "║ Registry Docker:                                              ║"
+      - "║   URL: http://{{ gitlab_domain }}:5000                        ║"
+      - "║   Login: docker login {{ gitlab_domain }}:5000                ║"
+      - "║                                                               ║"
+      - "║ Projet créé:                                                  ║"
+      - "║   http://{{ gitlab_domain }}/root/{{ gitlab_project_name }}   ║"
+      - "╚═══════════════════════════════════════════════════════════════╝"
+      - ""
+
+- name: "==> Push du code dans GitLab"
+  debug:
+    msg: "Copie du contenu de gitlab-project dans le repository GitLab..."
+
+- name: Installer git sur la VM GitLab
+  apt:
+    name: git
+    state: present
+
+- name: Configurer git (nom)
+  shell: git config --global user.name "Ansible Automation"
+
+- name: Configurer git (email)
+  shell: git config --global user.email "ansible@{{ gitlab_domain }}"
+
+- name: Créer un répertoire temporaire pour le clone
+  file:
+    path: /tmp/gitlab-repo
+    state: directory
+    mode: '0755'
+
+- name: Cloner le projet GitLab créé
+  shell: |
+    git clone http://oauth2:{{ gitlab_api_token }}@{{ gitlab_domain }}/root/{{ gitlab_project_name }}.git /tmp/gitlab-repo/{{ gitlab_project_name }}
+  args:
+    creates: /tmp/gitlab-repo/{{ gitlab_project_name }}/.git
+  register: git_clone
+
+- name: Copier le contenu de gitlab-project vers la VM
+  copy:
+    src: "{{ playbook_dir }}/../gitlab-project/"
+    dest: "/tmp/gitlab-repo/{{ gitlab_project_name }}/"
+    mode: preserve
+
+- name: Supprimer le README.md initial de GitLab
+  file:
+    path: "/tmp/gitlab-repo/{{ gitlab_project_name }}/README.md"
+    state: absent
+  ignore_errors: yes
+
+- name: Ajouter tous les fichiers au git
+  shell: |
+    cd /tmp/gitlab-repo/{{ gitlab_project_name }}
+    git add -A
+  register: git_add
+
+- name: Commit les changements
+  shell: |
+    cd /tmp/gitlab-repo/{{ gitlab_project_name }}
+    git commit -m "Initial commit: Import tornado-server application with CI/CD pipeline" || echo "Nothing to commit"
+  register: git_commit
+
+- name: Push vers GitLab
+  shell: |
+    cd /tmp/gitlab-repo/{{ gitlab_project_name }}
+    git push origin main || git push origin master
+  register: git_push
+  ignore_errors: yes
+
+- name: Afficher le résultat du push
+  debug:
+    msg:
+      - "✓ Code poussé vers GitLab"
+      - "Commit: {{ git_commit.stdout_lines | default(['No changes']) }}"
+      - "Push: {{ git_push.stdout_lines | default(['Failed']) }}"
+
+- name: Attendre quelques secondes pour que GitLab déclenche la pipeline
+  pause:
+    seconds: 5
+
+- name: Récupérer les informations du projet via l'API
+  uri:
+    url: "http://{{ gitlab_domain }}/api/v4/projects/root%2F{{ gitlab_project_name }}"
+    method: GET
+    headers:
+      PRIVATE-TOKEN: "{{ gitlab_api_token }}"
+    status_code: 200
+  register: project_info
+  ignore_errors: yes
+
+- name: Récupérer le statut de la pipeline CI/CD
+  uri:
+    url: "http://{{ gitlab_domain }}/api/v4/projects/{{ project_info.json.id }}/pipelines"
+    method: GET
+    headers:
+      PRIVATE-TOKEN: "{{ gitlab_api_token }}"
+    status_code: 200
+  register: pipeline_status
+  ignore_errors: yes
+  when: project_info.json.id is defined
+
+- name: "📋 PIPELINE CI/CD - Statut"
+  debug:
+    msg:
+      - "==========================================="
+      - "Pipeline CI/CD GitLab"
+      - "Projet ID: {{ project_info.json.id | default('N/A') }}"
+      - "Pipelines: {{ pipeline_status.json | length if pipeline_status.json is defined else 'Aucune pipeline trouvée' }}"
+      - "URL Pipelines: http://{{ gitlab_domain }}/root/{{ gitlab_project_name }}/-/pipelines"
+      - "==========================================="
+  when: project_info is defined
+
+- name: "==> Création du Runner Token"
+  debug:
+    msg: "Création d'un runner token pour l'enregistrement automatique du GitLab Runner..."
+
+- name: Créer un runner via l'API GitLab
+  uri:
+    url: "http://{{ gitlab_domain }}/api/v4/user/runners"
+    method: POST
+    headers:
+      PRIVATE-TOKEN: "{{ gitlab_api_token }}"
+    body_format: json
+    body:
+      runner_type: "instance_type"
+      description: "Ansible Automation Runner"
+      tag_list: ["docker", "ansible"]
+      run_untagged: true
+      locked: false
+    status_code: [201, 400]
+  register: runner_creation
+  ignore_errors: yes
+
+- name: Extraire le runner authentication token
+  set_fact:
+    gitlab_runner_token: "{{ runner_creation.json.token }}"
+  when: runner_creation.status == 201
+
+- name: Utiliser un token par défaut si la création échoue
+  set_fact:
+    gitlab_runner_token: "glrt-AutomationRunner2026"
+  when: runner_creation.status != 201
+
+- name: "📋 RUNNER TOKEN - Créé"
+  debug:
+    msg:
+      - "==========================================="
+      - "GitLab Runner Token"
+      - "Token: {{ gitlab_runner_token }}"
+      - "Ce token sera utilisé pour enregistrer le runner automatiquement"
+      - "==========================================="

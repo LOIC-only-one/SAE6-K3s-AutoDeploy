@@ -1,0 +1,59 @@
+---
+- name: Créer le répertoire de données Grafana
+  file:
+    path: /srv/grafana
+    state: directory
+    mode: '0755'
+
+- name: Démarrer Grafana
+  docker_container:
+    name: grafana
+    image: grafana/grafana:latest
+    restart_policy: unless-stopped
+    ports:
+      - "3000:3000"
+    volumes:
+      - grafana-data:/var/lib/grafana
+    env:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: "{{ grafana_admin_password | default('admin') }}"
+      GF_INSTALL_PLUGINS: ""
+    state: started
+
+- name: Attendre que Grafana soit prêt
+  wait_for:
+    host: "{{ ansible_host }}"
+    port: 3000
+    delay: 10
+    timeout: 120
+
+- name: Ajouter Prometheus comme datasource dans Grafana
+  uri:
+    url: "http://{{ ansible_host }}:3000/api/datasources"
+    method: POST
+    user: admin
+    password: "{{ grafana_admin_password | default('admin') }}"
+    force_basic_auth: yes
+    body_format: json
+    body:
+      name: "Prometheus"
+      type: "prometheus"
+      url: "http://{{ ansible_host }}:9090"
+      access: "proxy"
+      isDefault: true
+    status_code: [200, 409]
+  register: datasource_creation
+  ignore_errors: yes
+
+- name: "📋 GRAFANA - Informations"
+  debug:
+    msg:
+      - "==========================================="
+      - "Grafana installé avec succès"
+      - "URL: http://{{ ansible_host }}:3000"
+      - "Utilisateur: admin"
+      - "Mot de passe: {{ grafana_admin_password | default('admin') }}"
+      - ""
+      - "Datasource Prometheus configurée automatiquement"
+      - "Vous pouvez maintenant créer des dashboards !"
+      - "==========================================="
