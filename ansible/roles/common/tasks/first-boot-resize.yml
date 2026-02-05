@@ -1,0 +1,57 @@
+---
+# Tâche de resize ONE-TIME au premier déploiement
+# Après le premier resize, cette tâche ne fera plus rien
+
+- name: Check if resize already done
+  stat:
+    path: /var/lib/disk-resized.flag
+  register: resize_flag
+
+- name: Resize disk on first boot only
+  block:
+    - name: Install parted
+      apt:
+        name: parted
+        state: present
+        update_cache: yes
+    
+    - name: Turn off swap
+      shell: swapoff -a || true
+      ignore_errors: yes
+    
+    - name: Delete and recreate partition to full disk
+      shell: |
+        echo -e "d\n5\nd\n2\nd\n1\nn\np\n1\n\n\na\nw\n" | fdisk /dev/sda || true
+        partprobe /dev/sda || true
+        sleep 5
+        resize2fs /dev/sda1 || true
+      ignore_errors: yes
+      register: resize_output
+    
+    - name: Remove swap from fstab
+      lineinfile:
+        path: /etc/fstab
+        regexp: '.*swap.*'
+        state: absent
+    
+    - name: Create resize flag file
+      file:
+        path: /var/lib/disk-resized.flag
+        state: touch
+        mode: '0644'
+    
+    - name: Clean APT cache
+      apt:
+        autoclean: yes
+        autoremove: yes
+    
+  when: not resize_flag.stat.exists
+
+- name: Display disk usage
+  shell: df -h / && lsblk /dev/sda
+  register: disk_status
+  changed_when: false
+
+- name: Show disk status
+  debug:
+    msg: "{{ disk_status.stdout_lines }}"

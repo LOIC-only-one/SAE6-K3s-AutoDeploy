@@ -1,6 +1,7 @@
 ---
-- name: Resize disk if needed
-  include_tasks: resize-disk.yml
+- name: First boot disk resize (one-time only)
+  include_tasks: first-boot-resize.yml
+  tags: resize
 
 - name: Mise à jour du cache APT
   apt:

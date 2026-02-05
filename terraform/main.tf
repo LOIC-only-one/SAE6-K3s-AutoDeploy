@@ -8,6 +8,10 @@ terraform {
       source  = "hashicorp/local"
       version = "~> 2.4"
     }
+    null = {
+      source  = "hashicorp/null"
+      version = "~> 3.2"
+    }
   }
 }
 
@@ -59,6 +63,7 @@ resource "proxmox_vm_qemu" "gitlab" {
     type     = "disk"
     storage  = "local-lvm"  # Same as template
     iothread = true      # Same as template
+    discard  = true      # Enable TRIM for better performance
   }
   
   # Cloud-init drive

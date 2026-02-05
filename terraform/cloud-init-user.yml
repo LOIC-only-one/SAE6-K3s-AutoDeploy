@@ -1,0 +1,55 @@
+#cloud-config
+# Configuration cloud-init pour resize automatique du disque et nettoyage
+
+# Packages à installer au premier boot
+packages:
+  - cloud-guest-utils
+  - parted
+
+# Commandes à exécuter au premier boot
+runcmd:
+  # Désactiver le swap
+  - swapoff -a
+  - sed -i '/swap/d' /etc/fstab
+  
+  # Supprimer les partitions swap et étendues
+  - (echo d; echo 2; echo d; echo 5; echo w) | fdisk /dev/sda || true
+  
+  # Recréer la partition principale sur tout le disque
+  - (echo d; echo 1; echo n; echo p; echo 1; echo; echo; echo a; echo w) | fdisk /dev/sda || true
+  
+  # Forcer le kernel à relire la table de partitions
+  - partprobe /dev/sda || true
+  - sleep 3
+  
+  # Redimensionner le système de fichiers
+  - resize2fs /dev/sda1 || true
+  
+  # Nettoyer le cache APT pour libérer de l'espace
+  - apt-get clean
+  - apt-get autoclean
+  
+  # Créer un cron job pour nettoyer le cache APT chaque semaine
+  - echo "0 2 * * 0 root apt-get clean && apt-get autoclean" > /etc/cron.d/apt-cleanup
+
+# Modules cloud-init à activer
+cloud_init_modules:
+  - growpart
+  - resizefs
+
+# Modules de configuration cloud-init
+cloud_config_modules:
+  - disk_setup
+  - mounts
+  - runcmd
+
+# Modules finaux cloud-init
+cloud_final_modules:
+  - scripts-user
+  - final-message
+
+# Configuration de croissance automatique du disque
+growpart:
+  mode: auto
+  devices: ['/']
+  ignore_growroot_disabled: false

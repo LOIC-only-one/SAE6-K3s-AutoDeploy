@@ -4,6 +4,12 @@ variable "proxmox_api_url" {
   default     = "https://pve.maurer.local:8006/api2/json"
 }
 
+variable "proxmox_host" {
+  description = "Hostname ou IP du serveur Proxmox pour SSH"
+  type        = string
+  default     = "pve.maurer.local"
+}
+
 # Variables pour authentification par token API (Option 1 - Recommandée)
 variable "proxmox_api_token_id" {
   description = "Token ID Proxmox (format: user@pam!tokenname)"
