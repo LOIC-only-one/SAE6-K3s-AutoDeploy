@@ -22,9 +22,11 @@ spec:
         app: addressbook-api
         version: v1
     spec:
+      imagePullSecrets:
+      - name: gitlab-registry
       containers:
       - name: addressbook-api
-        image: 192.168.122.124:5000/addressbook-api:latest
+        image: IMAGE_PLACEHOLDER
         imagePullPolicy: Always
         ports:
         - containerPort: 8080

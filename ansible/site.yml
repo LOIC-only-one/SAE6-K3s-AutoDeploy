@@ -7,8 +7,6 @@
     - gitlab
     - docker
     - gitlab-runner
-    - prometheus
-    - grafana
   vars:
     # Domaine GitLab
     gitlab_domain: "gitlab.maurer.local"
@@ -40,3 +38,14 @@
     - common
     - docker
     - k3s-client
+
+- name: Configuration CI/CD GitLab vers K3s
+  hosts: k3s_master
+  become: yes
+  roles:
+    - k3s-cicd
+  vars:
+    gitlab_domain: "gitlab.maurer.local"
+    gitlab_root_password: "Rt9kZ#mP2xQ7@vN4wL8"
+    gitlab_api_token: "glpat-AutomationToken2026"
+    gitlab_project_name: "tornado-server"

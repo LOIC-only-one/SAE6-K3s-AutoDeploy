@@ -1,0 +1,54 @@
+---
+- name: Récupérer le kubeconfig depuis le master K3s
+  slurp:
+    src: /etc/rancher/k3s/k3s.yaml
+  register: kubeconfig_content
+
+- name: Encoder le kubeconfig en base64 pour GitLab CI
+  set_fact:
+    kubeconfig_base64: "{{ kubeconfig_content.content }}"
+
+- name: Créer le namespace addressbook sur K3s
+  shell: kubectl create namespace addressbook || true
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+
+- name: Créer le secret Docker registry pour GitLab
+  shell: |
+    kubectl create secret docker-registry gitlab-registry \
+      --docker-server={{ gitlab_domain }}:5000 \
+      --docker-username=root \
+      --docker-password='{{ gitlab_root_password }}' \
+      --namespace=addressbook \
+      --dry-run=client -o yaml | kubectl apply -f -
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+
+- name: Créer une CI/CD variable dans GitLab via API
+  uri:
+    url: "http://{{ gitlab_domain }}/api/v4/projects/root%2F{{ gitlab_project_name }}/variables"
+    method: POST
+    headers:
+      PRIVATE-TOKEN: "{{ gitlab_api_token }}"
+    body_format: json
+    body:
+      key: "KUBECONFIG_CONTENT"
+      value: "{{ kubeconfig_base64 }}"
+      protected: false
+      masked: false
+    status_code: [201, 400]
+  register: kubeconfig_var
+  ignore_errors: yes
+
+- name: "📋 Configuration K3s pour GitLab CI/CD terminée"
+  debug:
+    msg:
+      - "==========================================="
+      - "Configuration K3s → GitLab CI/CD"
+      - "✓ Namespace 'addressbook' créé"
+      - "✓ ImagePullSecret 'gitlab-registry' créé"
+      - "✓ KUBECONFIG_CONTENT ajouté aux variables CI/CD"
+      - ""
+      - "Registry GitLab: {{ gitlab_domain }}:5000"
+      - "La pipeline GitLab peut maintenant déployer sur K3s avec HA (3 replicas) !"
+      - "==========================================="

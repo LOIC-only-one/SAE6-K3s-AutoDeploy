@@ -1,4 +1,7 @@
 ---
+- name: Resize disk if needed
+  include_tasks: resize-disk.yml
+
 - name: Mise à jour du cache APT
   apt:
     update_cache: yes

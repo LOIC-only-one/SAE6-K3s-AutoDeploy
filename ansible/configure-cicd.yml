@@ -1,0 +1,16 @@
+---
+# Playbook pour configurer la CI/CD GitLab → K3s
+# À exécuter après que GitLab et K3s soient installés
+
+- name: Configuration CI/CD GitLab → K3s
+  hosts: localhost
+  gather_facts: no
+  tasks:
+    - name: Inclure le rôle k3s-cicd
+      include_role:
+        name: k3s-cicd
+      vars:
+        gitlab_domain: "{{ hostvars[groups['gitlab'][0]].gitlab_domain }}"
+        gitlab_root_password: "{{ hostvars[groups['gitlab'][0]].gitlab_root_password }}"
+        gitlab_api_token: "{{ hostvars[groups['gitlab'][0]].gitlab_api_token }}"
+        gitlab_project_name: "{{ hostvars[groups['gitlab'][0]].gitlab_project_name }}"

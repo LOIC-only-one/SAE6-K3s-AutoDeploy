@@ -1,0 +1,37 @@
+---
+# Resize disk partition and filesystem automatically
+- name: Install cloud-guest-utils for growpart
+  apt:
+    name: cloud-guest-utils
+    state: present
+    update_cache: yes
+
+- name: Check if partition needs resizing
+  shell: |
+    DISK_SIZE=$(lsblk -bno SIZE /dev/sda | head -1)
+    PART_SIZE=$(lsblk -bno SIZE /dev/sda1)
+    if [ $PART_SIZE -lt $(($DISK_SIZE - 2000000000)) ]; then
+      echo "needs_resize"
+    else
+      echo "ok"
+    fi
+  register: resize_check
+  changed_when: false
+
+- name: Resize partition /dev/sda1
+  command: growpart /dev/sda 1
+  when: resize_check.stdout == "needs_resize"
+  ignore_errors: yes
+
+- name: Resize filesystem
+  command: resize2fs /dev/sda1
+  when: resize_check.stdout == "needs_resize"
+
+- name: Display new disk usage
+  command: df -h /
+  register: disk_usage
+  changed_when: false
+
+- name: Show disk usage
+  debug:
+    msg: "{{ disk_usage.stdout_lines }}"

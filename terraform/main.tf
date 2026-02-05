@@ -55,7 +55,7 @@ resource "proxmox_vm_qemu" "gitlab" {
   # Main disk - this references the cloned disk
   disk {
     slot     = "scsi0"
-    size     = "32G"  # Same as template
+    size     = "100G"  # Large disk for GitLab + Registry + Docker images
     type     = "disk"
     storage  = "local-lvm"  # Same as template
     iothread = true      # Same as template
@@ -109,12 +109,12 @@ resource "proxmox_vm_qemu" "k3s_master" {
     type    = "kvm64"
   }
   
-  memory = 1536
+  memory = 4096
   scsihw = "virtio-scsi-single"
   
   disk {
     slot     = "scsi0"
-    size     = "32G"
+    size     = "100G"
     type     = "disk"
     storage  = "local-lvm"
     iothread = true
@@ -161,17 +161,17 @@ resource "proxmox_vm_qemu" "k3s_client1" {
   nameserver = "8.8.8.8"
   
   cpu {
-    cores   = 1
+    cores   = 2
     sockets = 1
     type    = "kvm64"
   }
   
-  memory = 1024
+  memory = 2048
   scsihw = "virtio-scsi-single"
   
   disk {
     slot     = "scsi0"
-    size     = "32G"
+    size     = "100G"
     type     = "disk"
     storage  = "local-lvm"
     iothread = true
@@ -218,17 +218,17 @@ resource "proxmox_vm_qemu" "k3s_client2" {
   nameserver = "8.8.8.8"
   
   cpu {
-    cores   = 1
+    cores   = 2
     sockets = 1
     type    = "kvm64"
   }
   
-  memory = 1024
+  memory = 2048
   scsihw = "virtio-scsi-single"
   
   disk {
     slot     = "scsi0"
-    size     = "32G"
+    size     = "100G"
     type     = "disk"
     storage  = "local-lvm"
     iothread = true
