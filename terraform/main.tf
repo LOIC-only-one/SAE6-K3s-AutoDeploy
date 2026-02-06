@@ -47,11 +47,11 @@ resource "proxmox_vm_qemu" "gitlab" {
   
   cpu {
     cores   = 2
-    sockets = 1
+    sockets = 2
     type    = "kvm64"
   }
   
-  memory = 8192
+  memory = 12288
   
   # Must match template settings
   scsihw = "virtio-scsi-single"

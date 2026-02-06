@@ -2,7 +2,7 @@ stages: [test, build, deploy]
 
 variables:
   DOCKER_TLS_CERTDIR: ""
-  CI_REGISTRY: "gitlab.maurer.local:5000"
+  CI_REGISTRY: "gitlab.maurer.local:5050"
   IMAGE_NAME: "$CI_REGISTRY/root/$CI_PROJECT_NAME"
   IMAGE_TAG: "$CI_COMMIT_SHORT_SHA"
 
