@@ -7,6 +7,7 @@ stages:
 variables:
   DOCKER_DRIVER: overlay2
   DOCKER_TLS_CERTDIR: ""
+  DOCKER_HOST: tcp://docker:2375
   IMAGE_TAG: $CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA
   IMAGE_LATEST: $CI_REGISTRY_IMAGE:latest
 
@@ -15,11 +16,15 @@ variables:
 # ---------------------------- 
 build:
   stage: build
-  image: docker:24-dind
+  image: docker:25
   services:
-    - docker:24-dind
+    - name: docker:25-dind
+      alias: docker
+      command: ["--insecure-registry=gitlab.maurer.local:5050", "--tls=false"]
   before_script:
-    - docker login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD $CI_REGISTRY
+    - sleep 5
+    - docker info
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
   script:
     - cd tornado-server
     - docker build -t $IMAGE_TAG -t $IMAGE_LATEST .
