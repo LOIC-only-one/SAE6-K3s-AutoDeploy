@@ -40,12 +40,47 @@
       --url "http://{{ gitlab_domain }}" \
       --token "{{ gitlab_runner_token }}" \
       --executor "docker" \
-      --docker-image "docker:24-dind" \
-      --docker-volumes "/var/run/docker.sock:/var/run/docker.sock" \
+      --docker-image "docker:25-dind" \
       --docker-privileged \
-      --docker-network-mode "host"
+      --env "DOCKER_TLS_CERTDIR=" \
+      --docker-extra-hosts "gitlab.maurer.local:{{ ansible_host }}"
   register: runner_registration
   when: runner_registered.rc != 0
+
+- name: Configurer le runner pour accepter les registries insecure
+  shell: |
+    docker exec gitlab-runner sh -c 'cat > /etc/gitlab-runner/config.toml << EOF
+    concurrent = 1
+    check_interval = 0
+    
+    [session_server]
+      session_timeout = 1800
+    
+    [[runners]]
+      name = "docker-runner"
+      url = "http://{{ gitlab_domain }}"
+      token = "{{ gitlab_runner_token }}"
+      executor = "docker"
+      [runners.docker]
+        tls_verify = false
+        image = "docker:25-dind"
+        privileged = true
+        disable_entrypoint_overwrite = false
+        oom_kill_disable = false
+        disable_cache = false
+        volumes = ["/cache"]
+        shm_size = 0
+        extra_hosts = ["gitlab.maurer.local:{{ ansible_host }}"]
+        allowed_pull_policies = ["always", "if-not-present"]
+        allowed_images = ["*"]
+        allowed_services = ["*"]
+        environment = ["DOCKER_TLS_CERTDIR=", "DOCKER_DRIVER=overlay2"]
+    EOF'
+  when: runner_registration.changed
+
+- name: Redémarrer le runner pour appliquer la configuration
+  shell: docker restart gitlab-runner
+  when: runner_registration.changed
 
 - name: Afficher le statut de l'enregistrement
   debug:

@@ -26,7 +26,6 @@ build:
     - docker info
     - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
   script:
-    - cd tornado-server
     - docker build -t $IMAGE_TAG -t $IMAGE_LATEST .
     - docker push $IMAGE_TAG
     - docker push $IMAGE_LATEST
@@ -68,20 +67,25 @@ test:
 # ---------------------------- 
 trivy-scan:
   stage: security
-  image: aquasec/trivy:latest
+  image:
+    name: aquasec/trivy:latest
+    entrypoint: [""]
   variables:
     TRIVY_NO_PROGRESS: "true"
     TRIVY_CACHE_DIR: ".trivycache/"
+    TRIVY_USERNAME: $CI_REGISTRY_USER
+    TRIVY_PASSWORD: $CI_REGISTRY_PASSWORD
+    TRIVY_INSECURE: "true"
   before_script:
     - trivy --version
   script:
-    # Scan de l'image Docker construite
+    # Scan de l'image Docker construite depuis le registry
     - trivy image --severity HIGH,CRITICAL --exit-code 0 --format table $IMAGE_TAG
     
     # Génération d'un rapport JSON pour artifacts
     - trivy image --severity HIGH,CRITICAL --format json --output trivy-report.json $IMAGE_TAG
     
-    # Scan du système de fichiers (code source)
+    # Scan du système de fichiers (code source) 
     - trivy fs --severity HIGH,CRITICAL --exit-code 0 tornado-server/
   artifacts:
     paths:
@@ -129,7 +133,6 @@ deploy:
     url: http://tornado.k3s.local
   only:
     - main
-  when: manual
 
 # ---------------------------- 
 # Deploy to Development

@@ -51,7 +51,7 @@ resource "proxmox_vm_qemu" "gitlab" {
     type    = "kvm64"
   }
   
-  memory = 12288
+  memory = 1638
   
   # Must match template settings
   scsihw = "virtio-scsi-single"

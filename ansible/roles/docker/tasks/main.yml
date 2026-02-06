@@ -30,3 +30,24 @@
     name: "{{ ansible_user }}"
     groups: docker
     append: yes
+
+- name: Créer la configuration Docker pour accepter les registries insecure
+  copy:
+    dest: /etc/docker/daemon.json
+    content: |
+      {
+        "insecure-registries": ["gitlab.maurer.local:5050"],
+        "registry-mirrors": [],
+        "log-driver": "json-file",
+        "log-opts": {
+          "max-size": "10m",
+          "max-file": "3"
+        }
+      }
+    mode: '0644'
+  notify: Restart Docker
+
+- name: Redémarrer Docker pour appliquer la configuration
+  systemd:
+    name: docker
+    state: restarted

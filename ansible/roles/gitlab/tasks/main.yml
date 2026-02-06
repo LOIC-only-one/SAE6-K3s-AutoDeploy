@@ -189,10 +189,10 @@
   debug:
     msg: "Vérification que le registry Docker est opérationnel..."
 
-- name: Attente du démarrage du Registry Docker (port 5000)
+- name: Attente du démarrage du Registry Docker (port 5050)
   wait_for:
     host: "{{ ansible_host }}"
-    port: 5000
+    port: 5050
     delay: 5
     timeout: 60
   ignore_errors: yes
@@ -200,7 +200,7 @@
 
 - name: Vérifier l'état du Registry via API
   uri:
-    url: "http://{{ gitlab_domain }}:5000/v2/"
+    url: "http://{{ gitlab_domain }}:5050/v2/"
     method: GET
     status_code: [200, 400, 401]
   register: registry_health
@@ -211,17 +211,17 @@
     msg:
       - "==========================================="
       - "Registry Docker GitLab"
-      - "URL: http://{{ gitlab_domain }}:5000"
+      - "URL: http://{{ gitlab_domain }}:5050"
       - "Statut: {{ 'Opérationnel ✓' if registry_health.status in [200, 401] else 'Non accessible ✗' }}"
       - ""
       - "Pour vous connecter au registry:"
-      - "  docker login {{ gitlab_domain }}:5000"
+      - "  docker login {{ gitlab_domain }}:5050"
       - "  Username: root"
       - "  Password: {{ gitlab_root_password }}"
       - ""
       - "Pour pousser une image:"
-      - "  docker tag mon-image:latest {{ gitlab_domain }}:5000/root/{{ gitlab_project_name }}/mon-image:latest"
-      - "  docker push {{ gitlab_domain }}:5000/root/{{ gitlab_project_name }}/mon-image:latest"
+      - "  docker tag mon-image:latest {{ gitlab_domain }}:5050/root/{{ gitlab_project_name }}/mon-image:latest"
+      - "  docker push {{ gitlab_domain }}:5050/root/{{ gitlab_project_name }}/mon-image:latest"
       - "==========================================="
 
 - name: "📋 RÉSUMÉ - Tous les accès GitLab"
@@ -241,8 +241,8 @@
       - "║   Endpoint: http://{{ gitlab_domain }}/api/v4                 ║"
       - "║                                                               ║"
       - "║ Registry Docker:                                              ║"
-      - "║   URL: http://{{ gitlab_domain }}:5000                        ║"
-      - "║   Login: docker login {{ gitlab_domain }}:5000                ║"
+      - "║   URL: http://{{ gitlab_domain }}:5050                        ║"
+      - "║   Login: docker login {{ gitlab_domain }}:5050                ║"
       - "║                                                               ║"
       - "║ Projet créé:                                                  ║"
       - "║   http://{{ gitlab_domain }}/root/{{ gitlab_project_name }}   ║"
@@ -304,7 +304,7 @@
 - name: Push vers GitLab
   shell: |
     cd /tmp/gitlab-repo/{{ gitlab_project_name }}
-    git push origin main || git push origin master
+    git push -f origin main || git push -f origin master
   register: git_push
   ignore_errors: yes
 
