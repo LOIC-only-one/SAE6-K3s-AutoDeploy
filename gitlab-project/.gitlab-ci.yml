@@ -9,9 +9,12 @@ variables:
 test:
   stage: test
   image: python:3.11-slim
-  script:
+  before_script:
+    # Installer gcc et les outils de build nécessaires
+    - apt-get update && apt-get install -y gcc g++ make
     - cd tornado-server
     - pip install -r requirements.txt pytest pytest-cov
+  script:
     - pytest -v --cov=addrservice --cov-report=xml
   artifacts:
     paths:
