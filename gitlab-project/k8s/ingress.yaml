@@ -1,0 +1,28 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: addressbook-ingress
+  namespace: addressbook
+  annotations:
+    kubernetes.io/ingress.class: traefik
+spec:
+  rules:
+  - host: addressbook.local
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: addressbook-api-service
+            port:
+              number: 80
+  - http:
+      paths:
+      - path: /api
+        pathType: Prefix
+        backend:
+          service:
+            name: addressbook-api-service
+            port:
+              number: 80

@@ -112,8 +112,15 @@ deploy:
     # Configuration de kubectl avec le kubeconfig fourni en variable CI/CD
     - mkdir -p ~/.kube
     - echo "$KUBECONFIG_CONTENT" | base64 -d > ~/.kube/config
+    - cat ~/.kube/config
     - kubectl config get-contexts
-    - kubectl config use-context $(kubectl config current-context) || kubectl config use-context $(kubectl config get-contexts -o name | head -n1)
+    - |
+      CONTEXT=$(kubectl config get-contexts -o name | head -n1)
+      if [ -z "$CONTEXT" ]; then
+        echo "ERROR: No contexts found in kubeconfig"
+        exit 1
+      fi
+      kubectl config use-context "$CONTEXT"
     - kubectl get nodes
   script:
     # Mise à jour du manifeste avec la nouvelle image
@@ -121,14 +128,16 @@ deploy:
     
     # Application des manifestes Kubernetes
     - kubectl apply -f k8s/namespace.yaml
+    - kubectl apply -f k8s/configmap.yaml
     - kubectl apply -f k8s/deployment.yaml
     - kubectl apply -f k8s/service.yaml
     - kubectl apply -f k8s/ingress.yaml
+    - kubectl apply -f k8s/hpa.yaml
     
     # Vérification du déploiement
-    - kubectl rollout status deployment/tornado-app -n tornado-ns --timeout=5m
-    - kubectl get pods -n tornado-ns
-    - kubectl get svc -n tornado-ns
+    - kubectl rollout status deployment/tornado-app -n addressbook --timeout=5m
+    - kubectl get pods -n addressbook
+    - kubectl get svc -n addressbook
   environment:
     name: production
     url: http://tornado.k3s.local
@@ -145,13 +154,20 @@ deploy-dev:
     - mkdir -p ~/.kube
     - echo "$KUBECONFIG_CONTENT" | base64 -d > ~/.kube/config
     - kubectl config get-contexts
-    - kubectl config use-context $(kubectl config current-context) || kubectl config use-context $(kubectl config get-contexts -o name | head -n1)
+    - |
+      CONTEXT=$(kubectl config get-contexts -o name | head -n1)
+      if [ -z "$CONTEXT" ]; then
+        echo "ERROR: No contexts found in kubeconfig"
+        exit 1
+      fi
+      kubectl config use-context "$CONTEXT"
   script:
     - sed -i "s|IMAGE_TAG_PLACEHOLDER|$IMAGE_TAG|g" k8s/deployment.yaml
     - kubectl apply -f k8s/namespace.yaml
+    - kubectl apply -f k8s/configmap.yaml
     - kubectl apply -f k8s/deployment.yaml
     - kubectl apply -f k8s/service.yaml
-    - kubectl rollout status deployment/tornado-app -n tornado-ns --timeout=5m
+    - kubectl rollout status deployment/tornado-app -n addressbook --timeout=5m
   environment:
     name: development
     url: http://tornado-dev.k3s.local

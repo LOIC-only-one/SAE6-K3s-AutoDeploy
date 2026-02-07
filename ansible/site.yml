@@ -1,4 +1,6 @@
 ---
+# Les variables sont définies dans group_vars/all.yml
+
 - name: Configuration GitLab VM
   hosts: gitlab
   become: yes
@@ -7,21 +9,6 @@
     - gitlab
     - docker
     - gitlab-runner
-  vars:
-    # Domaine GitLab
-    gitlab_domain: "gitlab.maurer.local"
-    
-    # Credentials GitLab (à chiffrer avec ansible-vault en production)
-    gitlab_root_password: "Rt9kZ#mP2xQ7@vN4wL8"
-    gitlab_api_token: "glpat-AutomationToken2026"
-    
-    # Mot de passe Grafana
-    grafana_admin_password: "GrafanaAdmin2026!"
-    
-    # Configuration du projet à créer
-    gitlab_project_name: "tornado-server"
-    gitlab_project_description: "Application Tornado Server - SAE6 BUT3"
-    gitlab_project_visibility: "private"
 
 - name: Configuration K3S Master
   hosts: k3s_master
@@ -44,8 +31,3 @@
   become: yes
   roles:
     - k3s-cicd
-  vars:
-    gitlab_domain: "gitlab.maurer.local"
-    gitlab_root_password: "Rt9kZ#mP2xQ7@vN4wL8"
-    gitlab_api_token: "glpat-AutomationToken2026"
-    gitlab_project_name: "tornado-server"

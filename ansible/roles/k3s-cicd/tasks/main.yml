@@ -1,12 +1,26 @@
 ---
+- name: Ajouter GitLab au fichier /etc/hosts pour la résolution DNS
+  lineinfile:
+    path: /etc/hosts
+    line: "{{ hostvars[groups['gitlab'][0]]['ansible_host'] }} {{ gitlab_domain }}"
+    regexp: "^.* {{ gitlab_domain }}$"
+    state: present
+
 - name: Récupérer le kubeconfig depuis le master K3s
   slurp:
     src: /etc/rancher/k3s/k3s.yaml
   register: kubeconfig_content
 
+- name: Décoder et corriger le kubeconfig
+  shell: |
+    cat /etc/rancher/k3s/k3s.yaml | \
+    sed "s|server: https://127.0.0.1:6443|server: https://{{ ansible_host }}:6443|g" | \
+    base64 -w 0
+  register: kubeconfig_fixed
+
 - name: Encoder le kubeconfig en base64 pour GitLab CI
   set_fact:
-    kubeconfig_base64: "{{ kubeconfig_content.content }}"
+    kubeconfig_base64: "{{ kubeconfig_fixed.stdout }}"
 
 - name: Créer le namespace addressbook sur K3s
   shell: kubectl create namespace addressbook || true
