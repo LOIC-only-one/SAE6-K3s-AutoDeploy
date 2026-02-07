@@ -26,7 +26,7 @@ spec:
       - name: gitlab-registry
       containers:
       - name: addressbook-api
-        image: IMAGE_PLACEHOLDER
+        image: IMAGE_TAG_PLACEHOLDER
         imagePullPolicy: Always
         ports:
         - containerPort: 8080

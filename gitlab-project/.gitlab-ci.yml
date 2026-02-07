@@ -135,7 +135,7 @@ deploy:
     - kubectl apply -f k8s/hpa.yaml
     
     # Vérification du déploiement
-    - kubectl rollout status deployment/tornado-app -n addressbook --timeout=5m
+    - kubectl rollout status deployment/addressbook-api -n addressbook --timeout=5m
     - kubectl get pods -n addressbook
     - kubectl get svc -n addressbook
   environment:
@@ -167,7 +167,7 @@ deploy-dev:
     - kubectl apply -f k8s/configmap.yaml
     - kubectl apply -f k8s/deployment.yaml
     - kubectl apply -f k8s/service.yaml
-    - kubectl rollout status deployment/tornado-app -n addressbook --timeout=5m
+    - kubectl rollout status deployment/addressbook-api -n addressbook --timeout=5m
   environment:
     name: development
     url: http://tornado-dev.k3s.local
