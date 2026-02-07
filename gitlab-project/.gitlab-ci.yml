@@ -112,7 +112,8 @@ deploy:
     # Configuration de kubectl avec le kubeconfig fourni en variable CI/CD
     - mkdir -p ~/.kube
     - echo "$KUBECONFIG_CONTENT" | base64 -d > ~/.kube/config
-    - kubectl config use-context default
+    - kubectl config get-contexts
+    - kubectl config use-context $(kubectl config current-context) || kubectl config use-context $(kubectl config get-contexts -o name | head -n1)
     - kubectl get nodes
   script:
     # Mise à jour du manifeste avec la nouvelle image
@@ -143,7 +144,8 @@ deploy-dev:
   before_script:
     - mkdir -p ~/.kube
     - echo "$KUBECONFIG_CONTENT" | base64 -d > ~/.kube/config
-    - kubectl config use-context default
+    - kubectl config get-contexts
+    - kubectl config use-context $(kubectl config current-context) || kubectl config use-context $(kubectl config get-contexts -o name | head -n1)
   script:
     - sed -i "s|IMAGE_TAG_PLACEHOLDER|$IMAGE_TAG|g" k8s/deployment.yaml
     - kubectl apply -f k8s/namespace.yaml

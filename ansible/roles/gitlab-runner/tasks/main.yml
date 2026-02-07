@@ -72,8 +72,6 @@
         shm_size = 0
         extra_hosts = ["gitlab.maurer.local:{{ ansible_host }}"]
         allowed_pull_policies = ["always", "if-not-present"]
-        allowed_images = ["*"]
-        allowed_services = ["*"]
         environment = ["DOCKER_TLS_CERTDIR=", "DOCKER_DRIVER=overlay2"]
     EOF'
   when: runner_registration.changed

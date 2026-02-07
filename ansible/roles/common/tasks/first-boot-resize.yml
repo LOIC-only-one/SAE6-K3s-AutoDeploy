@@ -1,6 +1,6 @@
 ---
-# Tâche de resize ONE-TIME au premier déploiement
-# Après le premier resize, cette tâche ne fera plus rien
+# Tache de resize ONE-TIME au premier deploiement
+# Après le premier resize, cette tache ne fera plus rien
 
 - name: Check if resize already done
   stat:

@@ -2,15 +2,15 @@
 
 ## Fonctionnalités
 
-### ✅ Resize automatique du disque
+### Resize automatique du disque
 Le fichier `cloud-init-user.yml` est automatiquement déployé sur Proxmox et utilisé par toutes les VMs pour :
 - Redimensionner automatiquement la partition principale au démarrage
 - Supprimer la partition swap (non nécessaire pour Kubernetes)
 - Nettoyer le cache APT pour économiser l'espace disque
 - Configurer un nettoyage hebdomadaire automatique
 
-### 📦 VMs créées
-- **gitlab-vm** : 8GB RAM, 2 vCPU, 100GB disque (GitLab + Registry)
+### VMs créées
+- **gitlab-vm** : 16GB RAM, 2 vCPU, 100GB disque (GitLab + Registry)
 - **k3s-master** : 4GB RAM, 2 vCPU, 100GB disque
 - **k3s-client1** : 2GB RAM, 2 vCPU, 100GB disque  
 - **k3s-client2** : 2GB RAM, 2 vCPU, 100GB disque
