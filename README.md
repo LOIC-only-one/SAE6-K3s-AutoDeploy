@@ -41,13 +41,30 @@ SAE6/
 ├── ansible/               # Provisioning & Configuration
 │   ├── inventory.ini      # Inventaire des hôtes
 │   ├── site.yml          # Playbook principal
+│   ├── deploy-monitoring.yml # Playbook monitoring dédié
 │   └── roles/
 │       ├── common/        # Configuration de base
 │       ├── docker/        # Installation Docker
 │       ├── gitlab/        # Installation GitLab
 │       ├── gitlab-runner/ # Configuration GitLab Runner
 │       ├── k3s-master/    # Configuration K3S Master
-│       └── k3s-client/    # Configuration K3S Clients
+│       ├── k3s-client/    # Configuration K3S Clients
+│       └── monitoring/    # Stack de monitoring (Prometheus + Grafana)
+│
+├── monitoring/            # Stack de monitoring centralisé
+│   ├── k8s/              # Manifestes Kubernetes pour monitoring
+│   │   ├── 00-namespace.yaml
+│   │   ├── 01-prometheus-config.yaml
+│   │   ├── 02-prometheus-rbac.yaml
+│   │   ├── 03-prometheus-deployment.yaml
+│   │   ├── 04-node-exporter.yaml
+│   │   ├── 05-kube-state-metrics.yaml
+│   │   ├── 06-grafana-config.yaml
+│   │   └── 07-grafana-deployment.yaml
+│   ├── dashboards/       # Dashboards Grafana JSON
+│   │   ├── k3s-cluster-overview.json
+│   │   └── infrastructure-services.json
+│   └── README.md         # Documentation monitoring
 │
 ├── k8s/                   # Manifestes Kubernetes
 │   ├── namespace.yaml     # Namespace addressbook
@@ -107,8 +124,23 @@ ansible-playbook -i inventory.ini site.yml --tags k3s
 3. Déploiement de GitLab CE + Registry
 4. Installation de GitLab Runner
 5. Configuration du cluster K3S (1 master + 2 clients)
+6. Déploiement de la stack de monitoring (Prometheus + Grafana)
 
-### Phase 3: Configuration GitLab
+### Phase 3: Accès au Monitoring
+
+**Grafana:**
+- URL NodePort: http://192.168.122.50:30300
+- URL Ingress: http://grafana.maurer.local (ajouter à /etc/hosts)
+- Username: `admin`
+- Password: Défini dans `ansible/group_vars/all.yml`
+
+**Dashboards disponibles:**
+- K3S Cluster Overview
+- Infrastructure Services Overview
+
+Pour plus de détails sur le monitoring, consultez [monitoring/README.md](monitoring/README.md)
+
+### Phase 4: Configuration GitLab
 
 1. **Accès à GitLab:**
    - URL: http://192.168.122.124
@@ -148,7 +180,7 @@ ansible-playbook -i inventory.ini site.yml --tags k3s
      - `CI_REGISTRY_USER`: root
      - `CI_REGISTRY_PASSWORD`: [votre mot de passe]
 
-### Phase 4: Configuration K3S
+### Phase 5: Configuration K3S
 
 1. **Récupérer le kubeconfig:**
    ```bash
@@ -171,7 +203,7 @@ ansible-playbook -i inventory.ini site.yml --tags k3s
    kubectl get pods -A
    ```
 
-### Phase 5: Déploiement Automatique
+### Phase 6: Déploiement Automatique
 
 La pipeline CI/CD se déclenche automatiquement sur chaque push:
 
@@ -210,6 +242,11 @@ La pipeline CI/CD se déclenche automatiquement sur chaque push:
   - Scheduler
   - etcd
   - Traefik Ingress Controller
+  - Stack Monitoring (namespace monitoring)
+    - Prometheus
+    - Grafana (NodePort 30300)
+    - Node Exporter (DaemonSet)
+    - kube-state-metrics
 - **Ressources:** 2GB RAM, 2 vCPU
 
 ##### Nodes (192.168.122.227, 192.168.122.119)
@@ -273,7 +310,10 @@ terraform destroy
 ### Ansible
 ```bash
 # Test de connectivité
-ansible all -i inventory.ini -m ping
+ansible all -idu monitoring uniquement
+ansible-playbook -i inventory.ini deploy-monitoring.yml
+
+# Déploiement  inventory.ini -m ping
 
 # Déploiement complet
 ansible-playbook -i inventory.ini site.yml
@@ -340,7 +380,20 @@ kubectl get pods -A
 
 ### 3. Vérifier l'Application
 ```bash
-# Depuis le master K3S
+# Depuis le mastee Monitoring
+```bash
+# Vérifier les pods de monitoring
+kubectl get pods -n monitoring
+
+# Accéder à Grafana
+curl http://192.168.122.50:30300
+
+# Vérifier Prometheus
+kubectl port-forward -n monitoring svc/prometheus 9090:9090
+curl http://localhost:9090/-/healthy
+```
+
+### 5. Vérifier lr K3S
 curl http://addressbook-api-service.addressbook.svc.cluster.local/health
 
 # Via Ingress (ajouter à /etc/hosts: 192.168.122.50 addressbook.local)
@@ -367,7 +420,8 @@ curl http://192.168.122.50/api/health
    - Network policies (à implémenter)
    - RBAC (à configurer)
 
-3. **Secrets:**
+3. *Monitoring:** Prometheus + Grafana
+- ***Secrets:**
    - Utiliser GitLab CI/CD Variables (masked)
    - Kubernetes Secrets pour les credentials
    - Ne jamais commiter les fichiers .tfvars

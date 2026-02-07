@@ -1,0 +1,101 @@
+---
+# Rôle Ansible pour déployer la stack de monitoring sur K3S
+
+- name: Créer le répertoire temporaire pour les manifestes
+  file:
+    path: /tmp/monitoring-manifests
+    state: directory
+    mode: '0755'
+
+- name: Copier les manifestes K8s de base
+  copy:
+    src: "../../../monitoring/k8s/{{ item }}"
+    dest: "/tmp/monitoring-manifests/{{ item }}"
+    mode: '0644'
+  loop:
+    - 00-namespace.yaml
+    - 01-prometheus-config.yaml
+    - 02-prometheus-rbac.yaml
+    - 03-prometheus-deployment.yaml
+    - 04-node-exporter.yaml
+    - 05-kube-state-metrics.yaml
+    - 06-grafana-config.yaml
+
+- name: Template du déploiement Grafana avec le mot de passe
+  template:
+    src: grafana-deployment.yaml.j2
+    dest: /tmp/monitoring-manifests/07-grafana-deployment.yaml
+    mode: '0644'
+
+- name: Copier les dashboards Grafana
+  copy:
+    src: "../../../monitoring/dashboards/{{ item }}"
+    dest: "/tmp/monitoring-manifests/{{ item }}"
+    mode: '0644'
+  loop:
+    - k3s-cluster-overview.json
+    - infrastructure-services.json
+
+- name: Créer le namespace monitoring
+  shell: |
+    kubectl apply -f /tmp/monitoring-manifests/00-namespace.yaml
+  register: kubectl_namespace
+  changed_when: "'configured' in kubectl_namespace.stdout or 'created' in kubectl_namespace.stdout"
+
+- name: Créer ConfigMap pour les dashboards Grafana
+  shell: |
+    kubectl create configmap grafana-dashboards \
+      --from-file=/tmp/monitoring-manifests/k3s-cluster-overview.json \
+      --from-file=/tmp/monitoring-manifests/infrastructure-services.json \
+      --namespace=monitoring \
+      --dry-run=client -o yaml | kubectl apply -f -
+
+- name: Appliquer les manifestes K8s dans l'ordre
+  shell: |
+    kubectl apply -f /tmp/monitoring-manifests/{{ item }}
+  loop:
+    - 01-prometheus-config.yaml
+    - 02-prometheus-rbac.yaml
+    - 03-prometheus-deployment.yaml
+    - 04-node-exporter.yaml
+    - 05-kube-state-metrics.yaml
+    - 06-grafana-config.yaml
+    - 07-grafana-deployment.yaml
+  register: kubectl_apply
+  changed_when: "'configured' in kubectl_apply.stdout or 'created' in kubectl_apply.stdout"
+
+- name: Attendre que les pods Prometheus soient ready
+  shell: |
+    kubectl wait --for=condition=ready pod -l app=prometheus -n monitoring --timeout=300s
+  register: wait_prometheus
+  retries: 3
+  delay: 10
+  until: wait_prometheus.rc == 0
+
+- name: Attendre que les pods Grafana soient ready
+  shell: |
+    kubectl wait --for=condition=ready pod -l app=grafana -n monitoring --timeout=300s
+  register: wait_grafana
+  retries: 3
+  delay: 10
+  until: wait_grafana.rc == 0
+
+- name: Obtenir l'URL d'accès à Grafana
+  shell: |
+    kubectl get nodes -o jsonpath='{.items[0].status.addresses[?(@.type=="InternalIP")].address}'
+  register: node_ip
+
+- name: Afficher les informations de connexion Grafana
+  debug:
+    msg:
+      - "=== Stack de Monitoring déployée avec succès ==="
+      - "Grafana URL: http://{{ node_ip.stdout }}:30300"
+      - "Grafana Host: http://grafana.maurer.local (si configuré dans /etc/hosts)"
+      - "Username: admin"
+      - "Password: {{ grafana_admin_password }}"
+      - "Prometheus URL: http://prometheus.monitoring.svc.cluster.local:9090"
+
+- name: Nettoyer les manifestes temporaires
+  file:
+    path: /tmp/monitoring-manifests
+    state: absent

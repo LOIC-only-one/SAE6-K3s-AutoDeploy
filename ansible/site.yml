@@ -31,3 +31,9 @@
   become: yes
   roles:
     - k3s-cicd
+
+- name: Déploiement Stack Monitoring
+  hosts: k3s_master
+  become: yes
+  roles:
+    - monitoring
