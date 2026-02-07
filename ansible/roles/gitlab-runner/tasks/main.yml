@@ -50,8 +50,9 @@
 - name: Configurer le runner pour accepter les registries insecure
   shell: |
     docker exec gitlab-runner sh -c 'cat > /etc/gitlab-runner/config.toml << EOF
-    concurrent = 1
-    check_interval = 0
+    concurrent = 4
+    check_interval = 3
+    shutdown_timeout = 0
     
     [session_server]
       session_timeout = 1800
@@ -73,12 +74,11 @@
         extra_hosts = ["gitlab.maurer.local:{{ ansible_host }}"]
         allowed_pull_policies = ["always", "if-not-present"]
         environment = ["DOCKER_TLS_CERTDIR=", "DOCKER_DRIVER=overlay2"]
+        pull_policy = ["if-not-present"]
     EOF'
-  when: runner_registration.changed
 
 - name: Redémarrer le runner pour appliquer la configuration
   shell: docker restart gitlab-runner
-  when: runner_registration.changed
 
 - name: Afficher le statut de l'enregistrement
   debug:

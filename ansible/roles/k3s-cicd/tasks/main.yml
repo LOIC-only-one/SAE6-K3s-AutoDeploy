@@ -30,7 +30,7 @@
 - name: Créer le secret Docker registry pour GitLab
   shell: |
     kubectl create secret docker-registry gitlab-registry \
-      --docker-server={{ gitlab_domain }}:5000 \
+      --docker-server={{ gitlab_domain }}:5050 \
       --docker-username=root \
       --docker-password='{{ gitlab_root_password }}' \
       --namespace=addressbook \

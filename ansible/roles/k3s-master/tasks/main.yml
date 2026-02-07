@@ -39,3 +39,34 @@
     owner: "{{ ansible_user }}"
     group: "{{ ansible_user }}"
     mode: '0600'
+
+- name: Créer le répertoire de configuration pour containerd
+  file:
+    path: /etc/rancher/k3s
+    state: directory
+    mode: '0755'
+
+- name: Configurer containerd pour accepter le registry insecure GitLab
+  copy:
+    content: |
+      mirrors:
+        "{{ gitlab_domain }}:5050":
+          endpoint:
+            - "http://{{ gitlab_domain }}:5050"
+        "{{ gitlab_domain }}:5000":
+          endpoint:
+            - "http://{{ gitlab_domain }}:5000"
+      configs:
+        "{{ gitlab_domain }}:5050":
+          tls:
+            insecure_skip_verify: true
+        "{{ gitlab_domain }}:5000":
+          tls:
+            insecure_skip_verify: true
+    dest: /etc/rancher/k3s/registries.yaml
+    mode: '0644'
+
+- name: Redémarrer K3s pour appliquer la configuration registry
+  systemd:
+    name: k3s
+    state: restarted
