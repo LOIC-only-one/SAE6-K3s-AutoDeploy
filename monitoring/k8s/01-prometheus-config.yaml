@@ -122,24 +122,7 @@ data:
       # Kube State Metrics
       - job_name: 'kube-state-metrics'
         static_configs:
-          - targets: ['kube-state-metrics.monitoring.svc.cluster.local:8080']
-          - source_labels: [__param_target]
-            target_label: instance
-          - action: labelmap
-            regex: __meta_kubernetes_service_label_(.+)
-          - source_labels: [__meta_kubernetes_namespace]
-            target_label: kubernetes_namespace
-          - source_labels: [__meta_kubernetes_service_name]
-            target_label: kubernetes_name
-
-      # Node Exporter
-      - job_name: 'node-exporter'
-        static_configs:
-          - targets: 
-            - 'node-exporter:9100'
-        relabel_configs:
-          - target_label: instance
-            replacement: 'k3s-node'
+          - targets: ['kube-state-metrics:8080']
 
       # GitLab monitoring (external)
       - job_name: 'gitlab'
@@ -150,10 +133,4 @@ data:
       # GitLab Runner monitoring (external)
       - job_name: 'gitlab-runner'
         static_configs:
-          - targets: []
-        # Will be configured via Ansible template
-
-      # kube-state-metrics
-      - job_name: 'kube-state-metrics'
-        static_configs:
-          - targets: ['kube-state-metrics:8080']
+          - targets: ['gitlab.maurer.local:9252']

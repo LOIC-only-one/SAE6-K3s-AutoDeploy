@@ -19,6 +19,8 @@
     volumes:
       - /srv/gitlab-runner/config:/etc/gitlab-runner
       - /var/run/docker.sock:/var/run/docker.sock
+    ports:
+      - "9252:9252"
     etc_hosts:
       gitlab.maurer.local: "{{ ansible_host }}"
     state: started
@@ -53,6 +55,7 @@
     concurrent = 4
     check_interval = 3
     shutdown_timeout = 0
+    listen_address = "0.0.0.0:9252"
     
     [session_server]
       session_timeout = 1800
