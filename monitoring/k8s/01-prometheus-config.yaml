@@ -17,7 +17,11 @@ data:
     alerting:
       alertmanagers:
         - static_configs:
-            - targets: []
+            - targets: ['alertmanager:9093']
+
+    # Rules files
+    rule_files:
+      - '/etc/prometheus/alerts/*.yml'
 
     # Scrape configurations
     scrape_configs:

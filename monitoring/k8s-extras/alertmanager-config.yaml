@@ -1,0 +1,92 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: alertmanager-config
+  namespace: monitoring
+data:
+  alertmanager.yml: |
+    global:
+      resolve_timeout: 5m
+      
+      # Configuration Slack
+      slack_api_url: 'https://hooks.slack.com/services/YOUR/WEBHOOK/URL'
+      
+    # Templates pour les notifications
+    templates:
+    - '/etc/alertmanager/*.tmpl'
+    
+    # Route principale
+    route:
+      receiver: 'default'
+      group_by: ['alertname', 'cluster', 'service']
+      group_wait: 10s
+      group_interval: 10s
+      repeat_interval: 12h
+      
+      routes:
+      # Alertes critiques
+      - match:
+          severity: critical
+        receiver: 'critical-alerts'
+        continue: true
+        
+      # Alertes warning
+      - match:
+          severity: warning
+        receiver: 'warning-alerts'
+        
+      # Alertes GitLab Runner
+      - match:
+          job: gitlab-runner
+        receiver: 'gitlab-alerts'
+        
+      # Alertes K8s
+      - match_re:
+          namespace: .*
+        receiver: 'kubernetes-alerts'
+    
+    # Receivers (destinations des alertes)
+    receivers:
+    - name: 'default'
+      slack_configs:
+      - channel: '#monitoring'
+        title: 'Alert: {{ .GroupLabels.alertname }}'
+        text: '{{ range .Alerts }}{{ .Annotations.description }}{{ end }}'
+        
+    - name: 'critical-alerts'
+      slack_configs:
+      - channel: '#critical-alerts'
+        title: '🚨 CRITICAL: {{ .GroupLabels.alertname }}'
+        text: '{{ range .Alerts }}{{ .Annotations.description }}{{ end }}'
+        color: 'danger'
+        send_resolved: true
+      # Discord webhook (optionnel)
+      webhook_configs:
+      - url: 'https://discord.com/api/webhooks/YOUR/WEBHOOK/URL'
+        
+    - name: 'warning-alerts'
+      slack_configs:
+      - channel: '#warnings'
+        title: '⚠️ WARNING: {{ .GroupLabels.alertname }}'
+        text: '{{ range .Alerts }}{{ .Annotations.description }}{{ end }}'
+        color: 'warning'
+        
+    - name: 'gitlab-alerts'
+      slack_configs:
+      - channel: '#gitlab-ci'
+        title: 'GitLab Runner Alert: {{ .GroupLabels.alertname }}'
+        text: '{{ range .Alerts }}{{ .Annotations.description }}{{ end }}'
+        
+    - name: 'kubernetes-alerts'
+      slack_configs:
+      - channel: '#k8s-alerts'
+        title: 'Kubernetes Alert: {{ .GroupLabels.alertname }}'
+        text: 'Namespace: {{ .GroupLabels.namespace }}\n{{ range .Alerts }}{{ .Annotations.description }}{{ end }}'
+    
+    # Inhibition rules (empêcher certaines alertes)
+    inhibit_rules:
+    - source_match:
+        severity: 'critical'
+      target_match:
+        severity: 'warning'
+      equal: ['alertname', 'cluster', 'service']

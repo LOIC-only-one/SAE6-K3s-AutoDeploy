@@ -1,0 +1,37 @@
+---
+# Playbook pour déployer les améliorations: Cert-Manager, Chaos Mesh, Alertmanager
+
+- name: Déployer les améliorations sur K3s
+  hosts: k3s_master
+  become: true
+  gather_facts: true
+  
+  vars_files:
+    - group_vars/all.yml
+    - group_vars/secrets.yml
+  
+  roles:
+    - role: cert-manager
+      tags: ['cert-manager', 'security']
+      
+    - role: chaos-mesh
+      tags: ['chaos-mesh', 'testing']
+      
+    - role: alertmanager
+      tags: ['alertmanager', 'monitoring']
+
+  post_tasks:
+    - name: Résumé du déploiement
+      debug:
+        msg:
+          - "✅ Toutes les améliorations ont été déployées avec succès!"
+          - ""
+          - "📊 Services disponibles:"
+          - "  - Cert-Manager: Gestion automatique des certificats TLS"
+          - "  - Chaos Mesh: http://chaos.k3s.local"
+          - "  - Alertmanager: http://alertmanager.k3s.local"
+          - ""
+          - "🔧 Commandes utiles:"
+          - "  - Vérifier les certificats: kubectl get certificate -A"
+          - "  - Vérifier Chaos Mesh: kubectl get pods -n chaos-mesh"
+          - "  - Vérifier Alertmanager: kubectl get pods -n monitoring"

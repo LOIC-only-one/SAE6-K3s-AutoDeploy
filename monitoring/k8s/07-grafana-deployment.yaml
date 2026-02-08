@@ -111,9 +111,14 @@ metadata:
   namespace: monitoring
   annotations:
     kubernetes.io/ingress.class: traefik
+    cert-manager.io/cluster-issuer: selfsigned-issuer
 spec:
+  tls:
+  - hosts:
+    - grafana.k3s.local
+    secretName: grafana-tls
   rules:
-    - host: grafana.maurer.local
+    - host: grafana.k3s.local
       http:
         paths:
           - path: /

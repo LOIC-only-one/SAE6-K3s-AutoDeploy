@@ -1,0 +1,65 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: alertmanager-config
+  namespace: monitoring
+data:
+  alertmanager.yml: |
+    global:
+      resolve_timeout: 5m
+    
+    route:
+      receiver: 'discord-notifications'
+      group_by: ['alertname', 'cluster', 'service']
+      group_wait: 10s
+      group_interval: 10s
+      repeat_interval: 12h
+      
+      routes:
+      - match:
+          severity: critical
+        receiver: 'discord-critical'
+        continue: true
+        
+      - match:
+          severity: warning
+        receiver: 'discord-warnings'
+        
+      - match:
+          job: gitlab-runner
+        receiver: 'discord-gitlab'
+        
+      - match_re:
+          namespace: .*
+        receiver: 'discord-kubernetes'
+    
+    receivers:
+    - name: 'discord-notifications'
+      webhook_configs:
+      - url: '{{ discord_webhook_url }}'
+        send_resolved: true
+        
+    - name: 'discord-critical'
+      webhook_configs:
+      - url: '{{ discord_webhook_url }}'
+        send_resolved: true
+        
+    - name: 'discord-warnings'
+      webhook_configs:
+      - url: '{{ discord_webhook_url }}'
+        send_resolved: true
+        
+    - name: 'discord-gitlab'
+      webhook_configs:
+      - url: '{{ discord_webhook_url }}'
+        
+    - name: 'discord-kubernetes'
+      webhook_configs:
+      - url: '{{ discord_webhook_url }}'
+    
+    inhibit_rules:
+    - source_match:
+        severity: 'critical'
+      target_match:
+        severity: 'warning'
+      equal: ['alertname', 'cluster', 'service']

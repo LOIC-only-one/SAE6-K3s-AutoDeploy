@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: addressbook-service
+  namespace: addressbook
+spec:
+  selector:
+    app: addressbook-api
+  ports:
+  - protocol: TCP
+    port: 80
+    targetPort: 8888
+  type: ClusterIP

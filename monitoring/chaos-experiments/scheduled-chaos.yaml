@@ -1,0 +1,18 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: PodChaos
+metadata:
+  name: pod-failure-production
+  namespace: addressbook
+spec:
+  action: pod-failure
+  mode: fixed-percent
+  value: '30'
+  selector:
+    namespaces:
+      - addressbook
+    labelSelectors:
+      app: addressbook-api
+      environment: production
+  duration: '5m'
+  scheduler:
+    cron: '0 2 * * 6'  # Samedi à 2h du matin

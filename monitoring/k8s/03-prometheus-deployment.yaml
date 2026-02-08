@@ -33,6 +33,8 @@ spec:
           volumeMounts:
             - name: prometheus-config
               mountPath: /etc/prometheus
+            - name: prometheus-alerts
+              mountPath: /etc/prometheus/alerts
             - name: prometheus-storage
               mountPath: /prometheus
           resources:
@@ -46,6 +48,9 @@ spec:
         - name: prometheus-config
           configMap:
             name: prometheus-config
+        - name: prometheus-alerts
+          configMap:
+            name: prometheus-alert-rules
         - name: prometheus-storage
           emptyDir: {}
 ---

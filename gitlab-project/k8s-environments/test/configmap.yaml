@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: addressbook-config
+  namespace: addressbook-test
+data:
+  ENVIRONMENT: "test"
+  LOG_LEVEL: "DEBUG"
+  APP_NAME: "addressbook-test"

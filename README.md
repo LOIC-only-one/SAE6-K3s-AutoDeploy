@@ -1,8 +1,17 @@
-# SAE6 - Infrastructure CI/CD et Production
+# SAE6.DevCloud.01 - Infrastructure Cloud & CI/CD
 
 ## 📋 Description du Projet
 
-Ce projet met en place l'infrastructure complète pour le déploiement d'un microservice Python (AddressBook API) avec CI/CD automatisé et orchestration Kubernetes.
+Projet complet d'infrastructure DevCloud avec pipeline CI/CD, monitoring, chaos engineering et environnements multiples (test/preprod/prod).
+
+### 🎯 Objectifs SAE6.DevCloud.01
+
+✅ **Coordonner des infrastructures modulaires**  
+✅ **Accompagner le développement d'applications**  
+✅ **Mettre en œuvre la chaîne CI/CD complète**  
+✅ **Vérifier la santé du code et monitoring**  
+✅ **Planifier le déploiement avec automatisation**  
+✅ **Tester la résilience (Chaos Engineering)**
 
 ### Architecture Globale
 
@@ -26,6 +35,12 @@ Ce projet met en place l'infrastructure complète pour le déploiement d'un micr
 │                      │  └────────┘ └───────────┘         │   │
 │                      └──────────────────────────────────┘   │
 └─────────────────────────────────────────────────────────────┘
+
+Stack de monitoring & observabilité:
+  - Prometheus + Grafana + Alertmanager
+  - Cert-Manager (TLS automatique)
+  - Chaos Mesh (tests de résilience)
+  - Notifications Discord
 ```
 
 ## 🗂️ Structure du Projet
@@ -33,21 +48,74 @@ Ce projet met en place l'infrastructure complète pour le déploiement d'un micr
 ```
 SAE6/
 ├── terraform/              # Infrastructure as Code
-│   ├── main.tf            # Configuration des VMs
+│   ├── main.tf            # Configuration des VMs Proxmox
 │   ├── variables.tf       # Variables Terraform
 │   ├── outputs.tf         # Sorties Terraform
 │   └── terraform.tfvars.example
 │
-├── ansible/               # Provisioning & Configuration
+├── ansible/               # Provisioning & Configuration (TOUT via Ansible)
 │   ├── inventory.ini      # Inventaire des hôtes
 │   ├── site.yml          # Playbook principal
-│   ├── deploy-monitoring.yml # Playbook monitoring dédié
+│   ├── deploy-monitoring.yml # Monitoring Prometheus/Grafana
+│   ├── deploy-enhancements.yml # Cert-Manager, Chaos Mesh, Alertmanager
+│   ├── DEPLOYMENT_ENHANCEMENTS.md # Documentation déploiement
+│   ├── group_vars/
+│   │   ├── all.yml       # Variables communes
+│   │   └── secrets.yml   # Secrets (chiffré avec Ansible Vault)
 │   └── roles/
 │       ├── common/        # Configuration de base
 │       ├── docker/        # Installation Docker
 │       ├── gitlab/        # Installation GitLab
 │       ├── gitlab-runner/ # Configuration GitLab Runner
 │       ├── k3s-master/    # Configuration K3S Master
+│       ├── k3s-client/    # Configuration K3S Workers
+│       ├── monitoring/    # Stack Prometheus/Grafana
+│       ├── cert-manager/  # Gestion certificats TLS
+│       ├── chaos-mesh/    # Chaos Engineering
+│       └── alertmanager/  # Alerting & Notifications
+│
+├── k8s-environments/      # Manifestes Kubernetes par environnement
+│   ├── test/             # Environnement de test (1 replica)
+│   ├── preprod/          # Pré-production (2 replicas + HPA)
+│   └── production/       # Production (3 replicas + HPA + TLS)
+│
+├── gitlab-project/        # Application & Pipeline CI/CD
+│   ├── .gitlab-ci.yml    # Pipeline complet:
+│   │                     #  - Build Docker
+│   │                     #  - Tests unitaires + couverture
+│   │                     #  - Tests intégration
+│   │                     #  - Scan sécurité Trivy
+│   │                     #  - Deploy test/preprod/prod
+│   │                     #  - Notifications Discord
+│   ├── Dockerfile
+│   ├── k8s/              # Manifestes K8s (legacy)
+│   └── tornado-server/   # Application Python Tornado
+│       ├── addrservice/  # Code source
+│       ├── tests/        # Tests unitaires & intégration
+│       ├── requirements.txt
+│       └── requirements-dev.txt # pytest, pytest-cov, etc.
+│
+└── monitoring/           # Monitoring & Observabilité
+    ├── k8s/             # Manifestes Prometheus/Grafana
+    ├── dashboards/      # Dashboards Grafana
+    │   ├── infrastructure-services.json
+    │   ├── k3s-cluster-overview.json
+    │   └── gitlab-runners.json  # NOUVEAU: métriques runners
+    ├── k8s-extras/      # Configurations avancées
+    │   ├── cert-manager-issuers.yaml
+    │   ├── grafana-ingress-tls.yaml
+    │   ├── alertmanager-config.yaml
+    │   ├── alertmanager-deployment.yaml
+    │   └── prometheus-alerts.yaml
+    └── chaos-experiments/ # Expériences Chaos Engineering
+        ├── README.md
+        ├── pod-kill.yaml
+        ├── network-delay.yaml
+        ├── network-loss.yaml
+        ├── cpu-stress.yaml
+        ├── memory-stress.yaml
+        └── scheduled-chaos.yaml
+```
 │       ├── k3s-client/    # Configuration K3S Clients
 │       └── monitoring/    # Stack de monitoring (Prometheus + Grafana)
 │

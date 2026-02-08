@@ -282,7 +282,7 @@ resource "local_file" "ansible_inventory" {
   }
 
   provisioner "local-exec" {
-    command = "cd ${path.module}/../ansible && ansible-playbook -i inventory.ini site.yml --timeout=300 -v"
+    command = "cd ${path.module}/../ansible && ansible-playbook -i inventory.ini site.yml --vault-password-file group_vars/.vault_pass --timeout=300 -v"
     when = create
   }
   

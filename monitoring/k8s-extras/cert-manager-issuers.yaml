@@ -1,0 +1,73 @@
+---
+# ClusterIssuer pour certificats Let's Encrypt (staging)
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-staging
+spec:
+  acme:
+    # Serveur de staging Let's Encrypt
+    server: https://acme-staging-v02.api.letsencrypt.org/directory
+    email: admin@k3s.local
+    privateKeySecretRef:
+      name: letsencrypt-staging
+    solvers:
+    - http01:
+        ingress:
+          class: traefik
+
+---
+# ClusterIssuer pour certificats Let's Encrypt (production)
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-prod
+spec:
+  acme:
+    # Serveur de production Let's Encrypt
+    server: https://acme-v02.api.letsencrypt.org/directory
+    email: admin@k3s.local
+    privateKeySecretRef:
+      name: letsencrypt-prod
+    solvers:
+    - http01:
+        ingress:
+          class: traefik
+
+---
+# ClusterIssuer pour certificats auto-signés (pour dev/test)
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: selfsigned-issuer
+spec:
+  selfSigned: {}
+
+---
+# CA pour certificats internes
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: k3s-ca
+  namespace: cert-manager
+spec:
+  isCA: true
+  commonName: k3s-ca
+  secretName: k3s-ca-secret
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    name: selfsigned-issuer
+    kind: ClusterIssuer
+    group: cert-manager.io
+
+---
+# ClusterIssuer utilisant le CA interne
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: k3s-ca-issuer
+spec:
+  ca:
+    secretName: k3s-ca-secret

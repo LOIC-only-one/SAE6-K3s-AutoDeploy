@@ -1,0 +1,42 @@
+---
+# Certificat pour Grafana (HTTPS)
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: grafana-tls
+  namespace: monitoring
+spec:
+  secretName: grafana-tls
+  issuerRef:
+    name: k3s-ca-issuer
+    kind: ClusterIssuer
+  commonName: grafana.k3s.local
+  dnsNames:
+  - grafana.k3s.local
+
+---
+# Ingress Grafana avec TLS
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: grafana-ingress
+  namespace: monitoring
+  annotations:
+    kubernetes.io/ingress.class: traefik
+    cert-manager.io/cluster-issuer: k3s-ca-issuer
+spec:
+  tls:
+  - hosts:
+    - grafana.k3s.local
+    secretName: grafana-tls
+  rules:
+  - host: grafana.k3s.local
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: grafana
+            port:
+              number: 3000

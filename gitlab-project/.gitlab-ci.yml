@@ -2,7 +2,9 @@ stages:
   - build
   - test
   - security
-  - deploy
+  - deploy-preprod
+  - deploy-prod
+  - notify
 
 variables:
   DOCKER_DRIVER: overlay2
@@ -10,6 +12,36 @@ variables:
   DOCKER_HOST: tcp://docker:2375
   IMAGE_TAG: $CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA
   IMAGE_LATEST: $CI_REGISTRY_IMAGE:latest
+
+# Notification template (Discord uniquement)
+.notify_template: &notify_definition
+  stage: notify
+  image: curlimages/curl:latest
+  script:
+    - |
+      DISCORD_WEBHOOK="https://discord.com/api/webhooks/1469983113949089913/ZlXd2VDemHGDE-OWJt1l6pTzd9Neiw8_h-HnGTLarkCDUx35E036LOsnSajlLH8JGBLW"
+      COLOR=$([ "$NOTIFICATION_COLOR" = "good" ] && echo 65280 || echo 16711680)
+      
+      curl -X POST "$DISCORD_WEBHOOK" \
+        -H 'Content-Type: application/json' \
+        -d "{
+          \"embeds\": [{
+            \"title\": \"$NOTIFICATION_MESSAGE\",
+            \"description\": \"Pipeline $CI_PIPELINE_ID\",
+            \"color\": $COLOR,
+            \"fields\": [
+              {\"name\": \"🗂️ Project\", \"value\": \"$CI_PROJECT_NAME\", \"inline\": true},
+              {\"name\": \"🌿 Branch\", \"value\": \"$CI_COMMIT_REF_NAME\", \"inline\": true},
+              {\"name\": \"📝 Commit\", \"value\": \"[\`$CI_COMMIT_SHORT_SHA\`]($CI_PROJECT_URL/-/commit/$CI_COMMIT_SHA)\", \"inline\": true},
+              {\"name\": \"👤 Author\", \"value\": \"$GITLAB_USER_NAME\", \"inline\": true},
+              {\"name\": \"📊 Status\", \"value\": \"$CI_JOB_STATUS\", \"inline\": true},
+              {\"name\": \"⏱️ Duration\", \"value\": \"$CI_JOB_DURATION seconds\", \"inline\": true},
+              {\"name\": \"🔗 Pipeline\", \"value\": \"[View Pipeline]($CI_PIPELINE_URL)\", \"inline\": false}
+            ],
+            \"timestamp\": \"$(date -u +%Y-%m-%dT%H:%M:%S.000Z)\"
+          }]
+        }"
+  when: on_success
 
 # ---------------------------- 
 # Build Stage - Construction de l'image Docker
@@ -34,7 +66,7 @@ build:
     - develop
 
 # ---------------------------- 
-# Test Stage - Tests unitaires Python (optionnel/basique)
+# Test Stage - Tests unitaires Python avec couverture de code
 # ---------------------------- 
 test:
   stage: test
@@ -43,24 +75,86 @@ test:
     - apt-get update && apt-get install -y gcc g++ python3-dev
     - cd tornado-server
     - pip install --upgrade pip setuptools wheel
-    - pip install pytest pytest-cov
-    # Installation des dépendances principales uniquement (sans typed-ast qui pose problème)
-    - pip install aiohttp tornado pyyaml requests || true
+    - pip install pytest pytest-cov pytest-html pytest-json-report coverage coverage-badge
+    # Installation des dépendances depuis requirements.txt
+    - pip install -r requirements.txt
   script:
+    # Test de syntaxe Python basique
+    - python -m py_compile addrservice/*.py || echo "Syntax check completed"
+    
+    # Exécuter les tests avec couverture
     - |
-      # Test de syntaxe Python basique
-      python -m py_compile addrservice/*.py || echo "Syntax check completed"
-      
-      # Si des tests existent, les exécuter
       if [ -d "tests" ]; then
-        pytest tests/ -v || echo "Tests executed with warnings"
+        pytest tests/ -v \
+          --cov=addrservice \
+          --cov-report=html \
+          --cov-report=xml \
+          --cov-report=term-missing \
+          --html=pytest-report.html \
+          --self-contained-html \
+          --json-report \
+          --json-report-file=pytest-report.json \
+          || echo "Tests executed with warnings"
+        
+        # Générer badge de couverture
+        coverage-badge -o coverage.svg -f || true
+        
+        # Afficher le résumé de couverture
+        coverage report
       else
         echo "No tests directory found, skipping tests"
+      fi
+  coverage: '/(?i)total.*? (100(?:\.0+)?\%|[1-9]?\d(?:\.\d+)?\%)$/'
+  artifacts:
+    when: always
+    paths:
+      - tornado-server/htmlcov/
+      - tornado-server/coverage.xml
+      - tornado-server/pytest-report.html
+      - tornado-server/pytest-report.json
+      - tornado-server/coverage.svg
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+        path: tornado-server/coverage.xml
+    expire_in: 30 days
+  allow_failure: true
+  only:
+    - main
+    - develop
+    - merge_requests
+
+# ---------------------------- 
+# Integration Tests - Tests d'intégration
+# ---------------------------- 
+integration-test:
+  stage: test
+  image: python:3.11-slim
+  services:
+    - name: postgres:15-alpine
+      alias: postgres
+  variables:
+    POSTGRES_DB: test_db
+    POSTGRES_USER: test_user
+    POSTGRES_PASSWORD: test_password
+    DATABASE_URL: postgresql://test_user:test_password@postgres:5432/test_db
+  before_script:
+    - apt-get update && apt-get install -y gcc g++ python3-dev postgresql-client
+    - cd tornado-server
+    - pip install --upgrade pip setuptools wheel
+    - pip install pytest pytest-asyncio aiohttp tornado pyyaml requests || true
+  script:
+    - |
+      if [ -d "tests/integration" ]; then
+        pytest tests/integration/ -v --tb=short || echo "Integration tests executed"
+      else
+        echo "No integration tests found"
       fi
   allow_failure: true
   only:
     - main
     - develop
+    - merge_requests
 
 # ---------------------------- 
 # Security Stage - Scan Trivy sur l'image Docker
@@ -103,13 +197,82 @@ trivy-scan:
     - develop
 
 # ---------------------------- 
-# Deploy to K3S - Déploiement sur Kubernetes
+# Deploy to Test Environment
 # ---------------------------- 
-deploy:
-  stage: deploy
+deploy-test:
+  stage: test
   image: alpine/k8s:1.28.0
   before_script:
-    # Configuration de kubectl avec le kubeconfig fourni en variable CI/CD
+    - mkdir -p ~/.kube
+    - echo "$KUBECONFIG_CONTENT" | base64 -d > ~/.kube/config
+    - kubectl config get-contexts
+    - |
+      CONTEXT=$(kubectl config get-contexts -o name | head -n1)
+      if [ -z "$CONTEXT" ]; then
+        echo "ERROR: No contexts found in kubeconfig"
+        exit 1
+      fi
+      kubectl config use-context "$CONTEXT"
+  script:
+    - cd k8s-environments/test
+    - sed -i "s|IMAGE_TAG_PLACEHOLDER|$IMAGE_TAG|g" deployment.yaml
+    - kubectl apply -f namespace.yaml
+    - kubectl apply -f configmap.yaml
+    - kubectl apply -f deployment.yaml
+    - kubectl apply -f service.yaml
+    - kubectl apply -f ingress.yaml
+    - kubectl rollout status deployment/addressbook-api -n addressbook-test --timeout=5m
+    - kubectl get pods -n addressbook-test
+  environment:
+    name: test
+    url: http://tornado-test.k3s.local
+  only:
+    - develop
+    - /^feature\/.*/
+
+# ---------------------------- 
+# Deploy to Preprod Environment (Manuel)
+# ---------------------------- 
+deploy-preprod:
+  stage: deploy-preprod
+  image: alpine/k8s:1.28.0
+  before_script:
+    - mkdir -p ~/.kube
+    - echo "$KUBECONFIG_CONTENT" | base64 -d > ~/.kube/config
+    - kubectl config get-contexts
+    - |
+      CONTEXT=$(kubectl config get-contexts -o name | head -n1)
+      if [ -z "$CONTEXT" ]; then
+        echo "ERROR: No contexts found in kubeconfig"
+        exit 1
+      fi
+      kubectl config use-context "$CONTEXT"
+  script:
+    - cd k8s-environments/preprod
+    - sed -i "s|IMAGE_TAG_PLACEHOLDER|$IMAGE_TAG|g" deployment.yaml
+    - kubectl apply -f namespace.yaml
+    - kubectl apply -f configmap.yaml
+    - kubectl apply -f deployment.yaml
+    - kubectl apply -f service.yaml
+    - kubectl apply -f ingress.yaml
+    - kubectl apply -f hpa.yaml
+    - kubectl rollout status deployment/addressbook-api -n addressbook-preprod --timeout=5m
+    - kubectl get pods -n addressbook-preprod
+    - kubectl get hpa -n addressbook-preprod
+  environment:
+    name: preprod
+    url: http://tornado-preprod.k3s.local
+  only:
+    - main
+  when: manual
+
+# ---------------------------- 
+# Deploy to Production (K3S) - Après Preprod
+# ---------------------------- 
+deploy-production:
+  stage: deploy-prod
+  image: alpine/k8s:1.28.0
+  before_script:
     - mkdir -p ~/.kube
     - echo "$KUBECONFIG_CONTENT" | base64 -d > ~/.kube/config
     - cat ~/.kube/config
@@ -123,53 +286,52 @@ deploy:
       kubectl config use-context "$CONTEXT"
     - kubectl get nodes
   script:
-    # Mise à jour du manifeste avec la nouvelle image
-    - sed -i "s|IMAGE_TAG_PLACEHOLDER|$IMAGE_TAG|g" k8s/deployment.yaml
-    
-    # Application des manifestes Kubernetes
-    - kubectl apply -f k8s/namespace.yaml
-    - kubectl apply -f k8s/configmap.yaml
-    - kubectl apply -f k8s/deployment.yaml
-    - kubectl apply -f k8s/service.yaml
-    - kubectl apply -f k8s/ingress.yaml
-    - kubectl apply -f k8s/hpa.yaml
-    
-    # Vérification du déploiement
+    - cd k8s-environments/production
+    - sed -i "s|IMAGE_TAG_PLACEHOLDER|$IMAGE_TAG|g" deployment.yaml
+    - kubectl apply -f namespace.yaml
+    - kubectl apply -f configmap.yaml
+    - kubectl apply -f deployment.yaml
+    - kubectl apply -f service.yaml
+    - kubectl apply -f ingress.yaml
+    - kubectl apply -f hpa.yaml
     - kubectl rollout status deployment/addressbook-api -n addressbook --timeout=5m
     - kubectl get pods -n addressbook
     - kubectl get svc -n addressbook
+    - kubectl get hpa -n addressbook
   environment:
     name: production
-    url: http://tornado.k3s.local
+    url: https://tornado.k3s.local
+  needs:
+    - deploy-preprod
+  only:
+    - main
+  when: manual
+
+
+
+# ---------------------------- 
+# Notifications - Success (Après déploiements)
+# ---------------------------- 
+notify-success:
+  <<: *notify_definition
+  variables:
+    NOTIFICATION_MESSAGE: "✅ Déploiement Production réussi!"
+    NOTIFICATION_COLOR: "good"
+  needs:
+    - deploy-production
+  when: on_success
   only:
     - main
 
 # ---------------------------- 
-# Deploy to Development
+# Notifications - Failure
 # ---------------------------- 
-deploy-dev:
-  stage: deploy
-  image: alpine/k8s:1.28.0
-  before_script:
-    - mkdir -p ~/.kube
-    - echo "$KUBECONFIG_CONTENT" | base64 -d > ~/.kube/config
-    - kubectl config get-contexts
-    - |
-      CONTEXT=$(kubectl config get-contexts -o name | head -n1)
-      if [ -z "$CONTEXT" ]; then
-        echo "ERROR: No contexts found in kubeconfig"
-        exit 1
-      fi
-      kubectl config use-context "$CONTEXT"
-  script:
-    - sed -i "s|IMAGE_TAG_PLACEHOLDER|$IMAGE_TAG|g" k8s/deployment.yaml
-    - kubectl apply -f k8s/namespace.yaml
-    - kubectl apply -f k8s/configmap.yaml
-    - kubectl apply -f k8s/deployment.yaml
-    - kubectl apply -f k8s/service.yaml
-    - kubectl rollout status deployment/addressbook-api -n addressbook --timeout=5m
-  environment:
-    name: development
-    url: http://tornado-dev.k3s.local
+notify-failure:
+  <<: *notify_definition
+  variables:
+    NOTIFICATION_MESSAGE: "❌ Pipeline échouée!"
+    NOTIFICATION_COLOR: "danger"
+  when: on_failure
   only:
+    - main
     - develop

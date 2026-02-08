@@ -1,6 +1,10 @@
 ---
 # Rôle Ansible pour déployer la stack de monitoring sur K3S
 
+- name: Charger les secrets depuis le vault
+  include_vars:
+    file: "{{ playbook_dir }}/group_vars/secrets.yml"
+
 - name: Créer le répertoire temporaire pour les manifestes
   file:
     path: /tmp/monitoring-manifests
@@ -20,6 +24,7 @@
     - 04-node-exporter.yaml
     - 05-kube-state-metrics.yaml
     - 06-grafana-config.yaml
+    - 08-prometheus-alerts.yaml
 
 - name: Template du déploiement Grafana avec le mot de passe
   template:
@@ -35,6 +40,7 @@
   loop:
     - k3s-cluster-overview.json
     - infrastructure-services.json
+    - gitlab-runners.json
 
 - name: Créer le namespace monitoring
   shell: |
@@ -47,6 +53,7 @@
     kubectl create configmap grafana-dashboards \
       --from-file=/tmp/monitoring-manifests/k3s-cluster-overview.json \
       --from-file=/tmp/monitoring-manifests/infrastructure-services.json \
+      --from-file=/tmp/monitoring-manifests/gitlab-runners.json \
       --namespace=monitoring \
       --dry-run=client -o yaml | kubectl apply -f -
 
@@ -55,6 +62,7 @@
     kubectl apply -f /tmp/monitoring-manifests/{{ item }}
   loop:
     - 01-prometheus-config.yaml
+    - 08-prometheus-alerts.yaml
     - 02-prometheus-rbac.yaml
     - 03-prometheus-deployment.yaml
     - 04-node-exporter.yaml
@@ -89,11 +97,14 @@
   debug:
     msg:
       - "=== Stack de Monitoring déployée avec succès ==="
-      - "Grafana URL: http://{{ node_ip.stdout }}:30300"
-      - "Grafana Host: http://grafana.maurer.local (si configuré dans /etc/hosts)"
+      - "Grafana URL: https://grafana.k3s.local (TLS activé)"
+      - "Grafana NodePort: http://{{ node_ip.stdout }}:30300"
       - "Username: admin"
       - "Password: {{ grafana_admin_password }}"
-      - "Prometheus URL: http://prometheus.monitoring.svc.cluster.local:9090"
+      - "Prometheus URL: https://prometheus.k3s.local (TLS activé)"
+      - ""
+      - "Pour activer TLS, déployez aussi cert-manager:"
+      - "  ansible-playbook deploy-enhancements.yml --tags cert-manager --ask-vault-pass"
 
 - name: Nettoyer les manifestes temporaires
   file:

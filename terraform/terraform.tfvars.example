@@ -1,0 +1,9 @@
+# Exemple de configuration Terraform
+# Copier ce fichier en terraform.tfvars et remplir les valeurs
+
+proxmox_node  = "pve"
+storage_name  = "local-lvm"
+
+# À remplacer par vos propres tokens
+proxmox_api_token_id     = "terraform@pve!terraform"
+proxmox_api_token_secret = "VOTRE_TOKEN_SECRET_ICI"

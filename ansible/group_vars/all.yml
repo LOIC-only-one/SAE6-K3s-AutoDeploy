@@ -1,17 +1,29 @@
 ---
 # Variables communes pour tous les hôtes
+# Les secrets sensibles sont maintenant dans secrets.yml (chiffré avec ansible-vault)
 
 # Domaine GitLab
 gitlab_domain: "gitlab.maurer.local"
-
-# Credentials GitLab (à chiffrer avec ansible-vault en production)
-gitlab_root_password: "Rt9kZ#mP2xQ7@vN4wL8"
-gitlab_api_token: "glpat-AutomationToken2026"
-
-# Mot de passe Grafana
-grafana_admin_password: "GrafanaAdmin2026!"
 
 # Configuration du projet à créer
 gitlab_project_name: "tornado-server"
 gitlab_project_description: "Application Tornado Server - SAE6 BUT3"
 gitlab_project_visibility: "private"
+
+# Configuration réseau
+k3s_cluster_domain: "k3s.local"
+
+# Configuration des environnements
+environments:
+  - name: test
+    namespace: addressbook-test
+    replicas: 1
+    domain: "tornado-test.k3s.local"
+  - name: preprod
+    namespace: addressbook-preprod
+    replicas: 2
+    domain: "tornado-preprod.k3s.local"
+  - name: production
+    namespace: addressbook
+    replicas: 3
+    domain: "tornado.k3s.local"

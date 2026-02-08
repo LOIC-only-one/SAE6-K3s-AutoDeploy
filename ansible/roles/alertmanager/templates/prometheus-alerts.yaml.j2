@@ -1,0 +1,93 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-alerts
+  namespace: monitoring
+data:
+  alerts.yml: |
+    groups:
+    - name: gitlab-runner-alerts
+      interval: 30s
+      rules:
+      - alert: GitLabRunnerDown
+        expr: up{job="gitlab-runner"} == 0
+        for: 5m
+        labels:
+          severity: critical
+          component: gitlab-runner
+        annotations:
+          summary: "GitLab Runner is down"
+          description: "GitLab Runner {{ $labels.instance }} has been down for more than 5 minutes."
+          
+      - alert: GitLabRunnerHighJobQueue
+        expr: gitlab_runner_jobs{state="waiting"} > 10
+        for: 10m
+        labels:
+          severity: warning
+          component: gitlab-runner
+        annotations:
+          summary: "High job queue on GitLab Runner"
+          description: "GitLab Runner has {{ $value }} jobs waiting for more than 10 minutes."
+          
+      - alert: GitLabRunnerJobFailureRate
+        expr: rate(gitlab_runner_jobs_total{status="failed"}[5m]) / rate(gitlab_runner_jobs_total[5m]) > 0.5
+        for: 5m
+        labels:
+          severity: warning
+          component: gitlab-runner
+        annotations:
+          summary: "High job failure rate"
+          description: "More than 50% of jobs are failing on GitLab Runner."
+
+    - name: kubernetes-alerts
+      interval: 30s
+      rules:
+      - alert: PodCrashLooping
+        expr: rate(kube_pod_container_status_restarts_total[15m]) > 0
+        for: 5m
+        labels:
+          severity: critical
+          component: kubernetes
+        annotations:
+          summary: "Pod is crash looping"
+          description: "Pod {{ $labels.namespace }}/{{ $labels.pod }} is restarting frequently."
+          
+      - alert: PodNotReady
+        expr: kube_pod_status_phase{phase!="Running"} > 0
+        for: 10m
+        labels:
+          severity: warning
+          component: kubernetes
+        annotations:
+          summary: "Pod not ready"
+          description: "Pod {{ $labels.namespace }}/{{ $labels.pod }} has been in {{ $labels.phase }} state for more than 10 minutes."
+          
+      - alert: DeploymentReplicasMismatch
+        expr: kube_deployment_spec_replicas != kube_deployment_status_replicas_available
+        for: 10m
+        labels:
+          severity: warning
+          component: kubernetes
+        annotations:
+          summary: "Deployment replicas mismatch"
+          description: "Deployment {{ $labels.namespace }}/{{ $labels.deployment }} has mismatched replicas."
+          
+      - alert: HighMemoryUsage
+        expr: (container_memory_working_set_bytes / container_spec_memory_limit_bytes) > 0.9
+        for: 5m
+        labels:
+          severity: warning
+          component: kubernetes
+        annotations:
+          summary: "High memory usage"
+          description: "Container {{ $labels.namespace }}/{{ $labels.pod }}/{{ $labels.container }} is using high memory."
+          
+      - alert: HighCPUUsage
+        expr: (rate(container_cpu_usage_seconds_total[5m]) / container_spec_cpu_quota * 100) > 90
+        for: 5m
+        labels:
+          severity: warning
+          component: kubernetes
+        annotations:
+          summary: "High CPU usage"
+          description: "Container {{ $labels.namespace }}/{{ $labels.pod }}/{{ $labels.container }} is using high CPU."

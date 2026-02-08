@@ -1,4 +1,8 @@
 ---
+- name: Charger les secrets depuis le vault
+  include_vars:
+    file: "{{ playbook_dir }}/group_vars/secrets.yml"
+
 - name: Ajouter GitLab au fichier /etc/hosts pour la résolution DNS
   lineinfile:
     path: /etc/hosts
@@ -22,19 +26,27 @@
   set_fact:
     kubeconfig_base64: "{{ kubeconfig_fixed.stdout }}"
 
-- name: Créer le namespace addressbook sur K3s
-  shell: kubectl create namespace addressbook || true
+- name: Créer les namespaces sur K3s
+  shell: kubectl create namespace {{ item }} || true
+  loop:
+    - addressbook
+    - addressbook-test
+    - addressbook-preprod
   environment:
     KUBECONFIG: /etc/rancher/k3s/k3s.yaml
 
-- name: Créer le secret Docker registry pour GitLab
+- name: Créer le secret Docker registry pour GitLab dans tous les namespaces
   shell: |
     kubectl create secret docker-registry gitlab-registry \
       --docker-server={{ gitlab_domain }}:5050 \
       --docker-username=root \
       --docker-password='{{ gitlab_root_password }}' \
-      --namespace=addressbook \
+      --namespace={{ item }} \
       --dry-run=client -o yaml | kubectl apply -f -
+  loop:
+    - addressbook
+    - addressbook-test
+    - addressbook-preprod
   environment:
     KUBECONFIG: /etc/rancher/k3s/k3s.yaml
 

@@ -1,0 +1,71 @@
+---
+# Rôle pour déployer Cert-Manager sur K3s (sans Helm)
+
+- name: Vérifier si cert-manager est déjà installé
+  shell: kubectl get namespace cert-manager 2>/dev/null
+  register: certmanager_check
+  failed_when: false
+  changed_when: false
+
+- name: Créer le namespace cert-manager
+  shell: kubectl create namespace cert-manager
+  when: certmanager_check.rc != 0
+  register: namespace_create
+  changed_when: "'created' in namespace_create.stdout"
+
+- name: Ajouter le label pour désactiver la validation des ressources cert-manager
+  shell: |
+    kubectl label namespace cert-manager certmanager.k8s.io/disable-validation=true --overwrite
+  when: certmanager_check.rc != 0
+  register: label_add
+  changed_when: "'labeled' in label_add.stdout"
+
+- name: Installer cert-manager via manifest kubectl
+  shell: |
+    kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.3/cert-manager.yaml
+  register: certmanager_install
+  changed_when: "'created' in certmanager_install.stdout or 'configured' in certmanager_install.stdout"
+
+- name: Attendre que les pods cert-manager soient prêts
+  shell: |
+    kubectl wait --for=condition=ready pod -l app.kubernetes.io/instance=cert-manager -n cert-manager --timeout=300s
+  register: wait_certmanager
+  retries: 5
+  delay: 10
+  until: wait_certmanager.rc == 0
+
+- name: Vérifier que les CRDs cert-manager sont disponibles
+  shell: |
+    kubectl get crd certificates.cert-manager.io clusterissuers.cert-manager.io issuers.cert-manager.io
+  register: certmanager_crds
+  retries: 5
+  delay: 5
+  until: certmanager_crds.rc == 0
+
+- name: Copier le fichier des ClusterIssuers
+  copy:
+    src: ../../../monitoring/k8s-extras/cert-manager-issuers.yaml
+    dest: /tmp/cert-manager-issuers.yaml
+    mode: '0644'
+
+- name: Attendre 10 secondes pour que cert-manager soit complètement opérationnel
+  pause:
+    seconds: 10
+
+- name: Appliquer les ClusterIssuers
+  shell: |
+    kubectl apply -f /tmp/cert-manager-issuers.yaml
+  register: issuers_apply
+  changed_when: "'created' in issuers_apply.stdout or 'configured' in issuers_apply.stdout"
+  retries: 3
+  delay: 5
+  until: issuers_apply.rc == 0
+
+- name: Afficher le statut de cert-manager
+  debug:
+    msg:
+      - "=== cert-manager installé avec succès ==="
+      - "ClusterIssuers disponibles:"
+      - "  - selfsigned-issuer (certificats auto-signés pour dev local)"
+      - "  - letsencrypt-staging (Let's Encrypt test)"
+      - "  - letsencrypt-prod (Let's Encrypt production - DNS public requis)"

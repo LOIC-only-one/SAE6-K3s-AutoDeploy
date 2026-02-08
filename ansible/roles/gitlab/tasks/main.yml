@@ -1,4 +1,8 @@
 ---
+- name: Charger les secrets depuis le vault
+  include_vars:
+    file: "{{ playbook_dir }}/group_vars/secrets.yml"
+
 - name: Installation des dépendances pour GitLab
   apt:
     name:

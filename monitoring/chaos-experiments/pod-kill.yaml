@@ -1,0 +1,16 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: PodChaos
+metadata:
+  name: pod-kill-experiment
+  namespace: addressbook
+spec:
+  action: pod-kill
+  mode: one
+  selector:
+    namespaces:
+      - addressbook
+    labelSelectors:
+      app: addressbook-api
+  scheduler:
+    cron: '@every 5m'
+  duration: '30s'

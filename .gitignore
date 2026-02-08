@@ -14,6 +14,11 @@ override.tf.json
 # Ansible
 *.retry
 k3s-token.txt
+# Ne pas commiter secrets.yml non chiffré
+ansible/group_vars/secrets.yml.backup
+ansible/group_vars/.vault_pass
+# Protéger secrets.yml s'il n'est pas chiffré (fichier vault commence par $ANSIBLE_VAULT)
+ansible/group_vars/secrets.yml
 
 # Python
 __pycache__/
