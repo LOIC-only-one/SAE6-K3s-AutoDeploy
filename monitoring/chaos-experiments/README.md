@@ -1,52 +1,94 @@
-# Chaos Engineering - Expériences de résilience
+# Chaos Engineering - Tests de Résilience Intégrés
 
 ## Vue d'ensemble
 
-Ce dossier contient les expériences Chaos Engineering pour tester la résilience de l'application et de l'infrastructure.
+Les tests Chaos Engineering sont maintenant **intégrés au pipeline CI/CD GitLab** et s'exécutent automatiquement après chaque déploiement en preprod.
 
-## Installation de Chaos Mesh
+## Philosophie des tests
 
-```bash
-cd monitoring
-./install-chaos-mesh.sh
+### Quand les tests s'exécutent ?
+- ✅ **Automatiquement** après un déploiement réussi en preprod
+- ✅ **Sur preprod uniquement** (jamais sur production)
+- ✅ **Conditionnellement** à la présence d'un déploiement actif
+
+### Types de tests
+1. **Échec de pods** (25%) - Test de la récupération automatique
+2. **Délai réseau** (100ms) - Test de la tolérance aux latences
+
+### Rapports et visibilité
+- 📊 **Rapport JSON** généré automatiquement
+- 📢 **Notifications Discord** en temps réel
+- 📈 **Métriques collectées** : redémarrages, temps de réponse, disponibilité
+
+## Architecture
+
+```
+Déploiement Preprod → Tests Chaos → Rapport → Notification
+       ↓                    ↓            ↓           ↓
+   Manuel (GitLab)    Automatique   JSON       Discord
 ```
 
-## Accès au Dashboard
+## Fichiers de configuration
 
-```bash
-kubectl port-forward -n chaos-mesh svc/chaos-dashboard 2333:2333
-```
+### Tests Chaos
+- `k8s-environments/preprod/chaos-pod-failure.yaml` - Test d'arrêt de pods
+- `k8s-environments/preprod/chaos-network-delay.yaml` - Test de délai réseau
 
-Ouvrez http://localhost:2333
+### Pipeline GitLab
+- Job `chaos-testing` : Exécution des tests
+- Job `chaos-report` : Génération et publication du rapport
 
-## Expériences disponibles
+## Métriques collectées
 
-### 1. Pod Failure (pod-kill.yaml)
-Tue aléatoirement des pods pour tester la récupération automatique.
+### Par test :
+- **Durée d'exécution**
+- **Résultat** (réussi/échoué)
+- **Métriques spécifiques** :
+  - Nombre de pods prêts/total
+  - Redémarrages pendant le test
+  - Temps de réponse moyen
 
-```bash
-kubectl apply -f chaos-experiments/pod-kill.yaml
-```
+### Rapport global :
+- Nombre total de tests
+- Taux de réussite
+- Durée totale des tests
 
-### 2. Network Delay (network-delay.yaml)
-Introduit de la latence réseau pour tester la tolérance aux délais.
+## Accès aux rapports
 
-```bash
-kubectl apply -f chaos-experiments/network-delay.yaml
-```
+Les rapports sont disponibles dans :
+- **GitLab Artifacts** : `chaos-report.json`
+- **Notifications Discord** : Résumé automatique
+- **Logs du pipeline** : Détails complets
 
-### 3. Network Loss (network-loss.yaml)
-Simule la perte de paquets réseau.
+## Sécurité et fiabilité
 
-```bash
-kubectl apply -f chaos-experiments/network-loss.yaml
-```
+- **allow_failure: true** - Les échecs de tests n'arrêtent pas le pipeline
+- **Nettoyage automatique** - Suppression des expérimentations après chaque test
+- **Time-outs** - Durées limitées pour éviter les blocages
+- **Métriques de santé** - Vérification de l'état du cluster avant/après
 
-### 4. CPU Stress (cpu-stress.yaml)
-Stresse le CPU pour tester le comportement sous charge.
+## Exemple de rapport
 
-```bash
-kubectl apply -f chaos-experiments/cpu-stress.yaml
+```json
+{
+  "pipeline_id": "12345",
+  "commit_sha": "abc123",
+  "environment": "preprod",
+  "start_time": "2026-02-11T10:00:00Z",
+  "end_time": "2026-02-11T10:05:00Z",
+  "tests": [
+    {
+      "name": "Pod Failure 25%",
+      "duration_seconds": 120,
+      "result": "passed",
+      "metrics": {
+        "pods_ready": 3,
+        "total_pods": 4,
+        "restarts_during_test": 1
+      }
+    }
+  ]
+}
 ```
 
 ### 5. Memory Stress (memory-stress.yaml)

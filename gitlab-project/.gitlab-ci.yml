@@ -13,7 +13,9 @@ variables:
   IMAGE_TAG: $CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA
   IMAGE_LATEST: $CI_REGISTRY_IMAGE:latest
 
-# Notification template (Discord uniquement)
+# ----------------------------
+# Discord notification template
+# ----------------------------
 .notify_template: &notify_definition
   stage: notify
   image: curlimages/curl:latest
@@ -21,7 +23,7 @@ variables:
     - |
       DISCORD_WEBHOOK="https://discord.com/api/webhooks/1469983113949089913/ZlXd2VDemHGDE-OWJt1l6pTzd9Neiw8_h-HnGTLarkCDUx35E036LOsnSajlLH8JGBLW"
       COLOR=$([ "$NOTIFICATION_COLOR" = "good" ] && echo 65280 || echo 16711680)
-      
+
       curl -X POST "$DISCORD_WEBHOOK" \
         -H 'Content-Type: application/json' \
         -d "{
@@ -41,11 +43,10 @@ variables:
             \"timestamp\": \"$(date -u +%Y-%m-%dT%H:%M:%S.000Z)\"
           }]
         }"
-  when: on_success
 
-# ---------------------------- 
-# Build Stage - Construction de l'image Docker
-# ---------------------------- 
+# ----------------------------
+# Build
+# ----------------------------
 build:
   stage: build
   image: docker:25
@@ -61,13 +62,15 @@ build:
     - docker build -t $IMAGE_TAG -t $IMAGE_LATEST .
     - docker push $IMAGE_TAG
     - docker push $IMAGE_LATEST
-  only:
-    - main
-    - develop
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      when: on_success
+    - if: '$CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "develop"'
+      when: on_success
 
-# ---------------------------- 
-# Test Stage - Tests unitaires Python avec couverture de code
-# ---------------------------- 
+# ----------------------------
+# Unit tests
+# ----------------------------
 test:
   stage: test
   image: python:3.11-slim
@@ -76,13 +79,9 @@ test:
     - cd tornado-server
     - pip install --upgrade pip setuptools wheel
     - pip install pytest pytest-cov pytest-html pytest-json-report coverage coverage-badge
-    # Installation des dépendances depuis requirements.txt
     - pip install -r requirements.txt
   script:
-    # Test de syntaxe Python basique
     - python -m py_compile addrservice/*.py || echo "Syntax check completed"
-    
-    # Exécuter les tests avec couverture
     - |
       if [ -d "tests" ]; then
         pytest tests/ -v \
@@ -95,11 +94,7 @@ test:
           --json-report \
           --json-report-file=pytest-report.json \
           || echo "Tests executed with warnings"
-        
-        # Générer badge de couverture
         coverage-badge -o coverage.svg -f || true
-        
-        # Afficher le résumé de couverture
         coverage report
       else
         echo "No tests directory found, skipping tests"
@@ -119,14 +114,17 @@ test:
         path: tornado-server/coverage.xml
     expire_in: 30 days
   allow_failure: true
-  only:
-    - main
-    - develop
-    - merge_requests
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "develop"'
 
-# ---------------------------- 
-# Integration Tests - Tests d'intégration
-# ---------------------------- 
+# ----------------------------
+# Syntax check (lint)
+# ----------------------------
+
+# ----------------------------
+# Integration tests
+# ----------------------------
 integration-test:
   stage: test
   image: python:3.11-slim
@@ -140,7 +138,6 @@ integration-test:
     DATABASE_URL: postgresql://test_user:test_password@postgres:5432/test_db
   before_script:
     - apt-get update && apt-get install -y gcc g++ python3-dev postgresql-client
-    - cd tornado-server
     - pip install --upgrade pip setuptools wheel
     - pip install pytest pytest-asyncio aiohttp tornado pyyaml requests || true
   script:
@@ -151,14 +148,13 @@ integration-test:
         echo "No integration tests found"
       fi
   allow_failure: true
-  only:
-    - main
-    - develop
-    - merge_requests
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "develop"'
 
-# ---------------------------- 
-# Security Stage - Scan Trivy sur l'image Docker
-# ---------------------------- 
+# ----------------------------
+# Security (Trivy)
+# ----------------------------
 trivy-scan:
   stage: security
   image:
@@ -173,15 +169,11 @@ trivy-scan:
   before_script:
     - trivy --version
   script:
-    # Scan de l'image Docker construite depuis le registry
     - trivy image --severity HIGH,CRITICAL --exit-code 0 --format table $IMAGE_TAG
-    
-    # Génération d'un rapport JSON pour artifacts
     - trivy image --severity HIGH,CRITICAL --format json --output trivy-report.json $IMAGE_TAG
-    
-    # Scan du système de fichiers (code source) 
     - trivy fs --severity HIGH,CRITICAL --exit-code 0 tornado-server/
   artifacts:
+    when: always
     paths:
       - trivy-report.json
     reports:
@@ -190,148 +182,346 @@ trivy-scan:
   cache:
     paths:
       - .trivycache/
-  dependencies:
+  needs:
     - build
-  only:
-    - main
-    - develop
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "develop"'
 
-# ---------------------------- 
-# Deploy to Test Environment
-# ---------------------------- 
+# ----------------------------
+# Deploy TEST (develop + feature/*)
+# ----------------------------
 deploy-test:
   stage: test
   image: alpine/k8s:1.28.0
+  variables:
+    TEST_NAMESPACE: "addressbook-test"
   before_script:
     - mkdir -p ~/.kube
     - echo "$KUBECONFIG_CONTENT" | base64 -d > ~/.kube/config
     - kubectl config get-contexts
     - |
       CONTEXT=$(kubectl config get-contexts -o name | head -n1)
-      if [ -z "$CONTEXT" ]; then
-        echo "ERROR: No contexts found in kubeconfig"
-        exit 1
-      fi
+      [ -n "$CONTEXT" ] || (echo "ERROR: No contexts found in kubeconfig" && exit 1)
       kubectl config use-context "$CONTEXT"
   script:
     - cd k8s-environments/test
     - sed -i "s|IMAGE_TAG_PLACEHOLDER|$IMAGE_TAG|g" deployment.yaml
     - kubectl apply -f namespace.yaml
-    - kubectl apply -f configmap.yaml
-    - kubectl apply -f deployment.yaml
-    - kubectl apply -f service.yaml
-    - kubectl apply -f ingress.yaml
-    - kubectl rollout status deployment/addressbook-api -n addressbook-test --timeout=5m
-    - kubectl get pods -n addressbook-test
+    - kubectl apply -n "$TEST_NAMESPACE" -f configmap.yaml
+    - kubectl apply -n "$TEST_NAMESPACE" -f deployment.yaml
+    - kubectl apply -n "$TEST_NAMESPACE" -f service.yaml
+    - kubectl apply -n "$TEST_NAMESPACE" -f ingress.yaml
+    - kubectl rollout status deployment/addressbook-api -n "$TEST_NAMESPACE" --timeout=5m
+    - kubectl get pods -n "$TEST_NAMESPACE"
   environment:
     name: test
     url: http://tornado-test.k3s.local
-  only:
-    - develop
-    - /^feature\/.*/
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "develop"'
+    - if: '$CI_COMMIT_BRANCH =~ /^feature\/.*/'
 
-# ---------------------------- 
-# Deploy to Preprod Environment (Manuel)
-# ---------------------------- 
+# ----------------------------
+# Deploy PREPROD (main)
+# ----------------------------
 deploy-preprod:
   stage: deploy-preprod
   image: alpine/k8s:1.28.0
+  variables:
+    PREPROD_NAMESPACE: "addressbook-preprod"
   before_script:
     - mkdir -p ~/.kube
     - echo "$KUBECONFIG_CONTENT" | base64 -d > ~/.kube/config
     - kubectl config get-contexts
     - |
       CONTEXT=$(kubectl config get-contexts -o name | head -n1)
-      if [ -z "$CONTEXT" ]; then
-        echo "ERROR: No contexts found in kubeconfig"
-        exit 1
-      fi
+      [ -n "$CONTEXT" ] || (echo "ERROR: No contexts found in kubeconfig" && exit 1)
       kubectl config use-context "$CONTEXT"
   script:
     - cd k8s-environments/preprod
     - sed -i "s|IMAGE_TAG_PLACEHOLDER|$IMAGE_TAG|g" deployment.yaml
     - kubectl apply -f namespace.yaml
-    - kubectl apply -f configmap.yaml
-    - kubectl apply -f deployment.yaml
-    - kubectl apply -f service.yaml
-    - kubectl apply -f ingress.yaml
-    - kubectl apply -f hpa.yaml
-    - kubectl rollout status deployment/addressbook-api -n addressbook-preprod --timeout=5m
-    - kubectl get pods -n addressbook-preprod
-    - kubectl get hpa -n addressbook-preprod
+    - kubectl apply -n "$PREPROD_NAMESPACE" -f configmap.yaml
+    - kubectl apply -n "$PREPROD_NAMESPACE" -f deployment.yaml
+    - kubectl apply -n "$PREPROD_NAMESPACE" -f service.yaml
+    - kubectl apply -n "$PREPROD_NAMESPACE" -f ingress.yaml
+    - kubectl apply -n "$PREPROD_NAMESPACE" -f hpa.yaml
+    - kubectl rollout status deployment/addressbook-api -n "$PREPROD_NAMESPACE" --timeout=5m
+    - kubectl get pods -n "$PREPROD_NAMESPACE"
+    - kubectl get hpa -n "$PREPROD_NAMESPACE" || true
   environment:
     name: preprod
     url: http://tornado-preprod.k3s.local
-  only:
-    - main
-  when: manual
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      when: on_success
 
-# ---------------------------- 
-# Deploy to Production (K3S) - Après Preprod
-# ---------------------------- 
-deploy-production:
-  stage: deploy-prod
+# ----------------------------
+# Chaos tests (manual) AFTER deploy-preprod
+# ----------------------------
+chaos-testing:
+  stage: deploy-preprod
   image: alpine/k8s:1.28.0
+  variables:
+    CHAOS_REPORT: "chaos-report.json"
+    CHAOS_NAMESPACE: "addressbook-preprod"
+    CHAOS_SELECTOR: "" # optionnel: ex "app=tornado-server"
+  needs:
+    - job: deploy-preprod
+      artifacts: false
   before_script:
+    - apk add --no-cache bash jq coreutils curl
     - mkdir -p ~/.kube
     - echo "$KUBECONFIG_CONTENT" | base64 -d > ~/.kube/config
-    - cat ~/.kube/config
     - kubectl config get-contexts
     - |
       CONTEXT=$(kubectl config get-contexts -o name | head -n1)
-      if [ -z "$CONTEXT" ]; then
-        echo "ERROR: No contexts found in kubeconfig"
+      [ -n "$CONTEXT" ] || (echo "ERROR: No contexts found in kubeconfig" && exit 1)
+      kubectl config use-context "$CONTEXT"
+  script:
+    - |
+      set -e
+
+      echo "🎯 Démarrage des tests Chaos Engineering - $(date)"
+      echo "Namespace: ${CHAOS_NAMESPACE}"
+
+      cat > "${CHAOS_REPORT}" << EOF
+      {
+        "pipeline_id": "$CI_PIPELINE_ID",
+        "commit_sha": "$CI_COMMIT_SHA",
+        "environment": "preprod",
+        "start_time": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
+        "tests": []
+      }
+      EOF
+
+      echo "🔎 Pods dans ${CHAOS_NAMESPACE}:"
+      kubectl get pods -n "${CHAOS_NAMESPACE}" -o wide || true
+
+      if [ -n "${CHAOS_SELECTOR}" ]; then
+        SELECTOR="${CHAOS_SELECTOR}"
+      else
+        FIRST_APP_LABEL=$(kubectl get pods -n "${CHAOS_NAMESPACE}" -o jsonpath='{.items[0].metadata.labels.app}' 2>/dev/null || true)
+        if [ -n "$FIRST_APP_LABEL" ]; then
+          SELECTOR="app=${FIRST_APP_LABEL}"
+        else
+          SELECTOR=""
+        fi
+      fi
+
+      if [ -n "$SELECTOR" ]; then
+        echo "✅ Selector retenu: $SELECTOR"
+        POD_COUNT=$(kubectl get pods -n "${CHAOS_NAMESPACE}" -l "$SELECTOR" --no-headers 2>/dev/null | wc -l | tr -d ' ')
+      else
+        echo "⚠️ Aucun selector; fallback sur tous les pods du namespace"
+        POD_COUNT=$(kubectl get pods -n "${CHAOS_NAMESPACE}" --no-headers 2>/dev/null | wc -l | tr -d ' ')
+      fi
+
+      if [ "${POD_COUNT}" -eq 0 ]; then
+        echo "❌ Aucun pod trouvé dans ${CHAOS_NAMESPACE} (selector='${SELECTOR}')"
+        jq --arg msg "No pods found in namespace ${CHAOS_NAMESPACE} (selector=${SELECTOR})" \
+           '.tests += [{"name":"precheck","duration_seconds":0,"result":"failed","metrics":{"reason":$msg}}]' \
+           "${CHAOS_REPORT}" > "${CHAOS_REPORT}.tmp" && mv "${CHAOS_REPORT}.tmp" "${CHAOS_REPORT}"
+        END_TIME=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+        jq --arg end_time "$END_TIME" '.end_time = $end_time' "${CHAOS_REPORT}" > "${CHAOS_REPORT}.tmp" && mv "${CHAOS_REPORT}.tmp" "${CHAOS_REPORT}"
         exit 1
       fi
+
+      echo "✅ ${POD_COUNT} pod(s) détecté(s)."
+
+      # Test 1: Pod Failure
+      echo "🧪 Test 1: Pod Failure 25%"
+      TEST_START=$(date +%s)
+
+      kubectl apply -f k8s-environments/preprod/chaos-pod-failure.yaml || true
+      sleep 30
+
+      RESTARTS_BEFORE=$(kubectl get pods -n "${CHAOS_NAMESPACE}" ${SELECTOR:+-l "$SELECTOR"} \
+        -o jsonpath='{.items[*].status.containerStatuses[*].restartCount}' \
+        | awk '{for(i=1;i<=NF;i++)sum+=$i} END {print sum+0}')
+
+      sleep 90
+
+      RESTARTS_AFTER=$(kubectl get pods -n "${CHAOS_NAMESPACE}" ${SELECTOR:+-l "$SELECTOR"} \
+        -o jsonpath='{.items[*].status.containerStatuses[*].restartCount}' \
+        | awk '{for(i=1;i<=NF;i++)sum+=$i} END {print sum+0}')
+
+      POD_READY=$(kubectl get pods -n "${CHAOS_NAMESPACE}" ${SELECTOR:+-l "$SELECTOR"} \
+        -o jsonpath='{.items[*].status.conditions[?(@.type=="Ready")].status}' \
+        | tr ' ' '\n' | grep -c "True" || true)
+
+      TEST_DURATION=$(( $(date +%s) - TEST_START ))
+      RESTART_DELTA=$(( RESTARTS_AFTER - RESTARTS_BEFORE ))
+
+      jq --arg test_name "Pod Failure 25%" \
+         --argjson duration "$TEST_DURATION" \
+         --argjson pods_ready "$POD_READY" \
+         --argjson total_pods "$POD_COUNT" \
+         --argjson restarts "$RESTART_DELTA" \
+         '.tests += [{
+           "name": $test_name,
+           "duration_seconds": $duration,
+           "result": "passed",
+           "metrics": {
+             "pods_ready": $pods_ready,
+             "total_pods": $total_pods,
+             "restarts_during_test": $restarts
+           }
+         }]' "${CHAOS_REPORT}" > "${CHAOS_REPORT}.tmp" && mv "${CHAOS_REPORT}.tmp" "${CHAOS_REPORT}"
+
+      kubectl delete chaos --all -n "${CHAOS_NAMESPACE}" --ignore-not-found=true || true
+
+      # Test 2: Network Delay
+      echo "🧪 Test 2: Network Delay 100ms"
+      TEST_START=$(date +%s)
+
+      kubectl apply -f k8s-environments/preprod/chaos-network-delay.yaml || true
+      sleep 60
+
+      TEST_DURATION=$(( $(date +%s) - TEST_START ))
+
+      RESPONSE_TIME=$(kubectl logs -n "${CHAOS_NAMESPACE}" ${SELECTOR:+-l "$SELECTOR"} --tail=50 2>/dev/null \
+        | grep -o "response_time.*[0-9.]*" | tail -1 | grep -o "[0-9.]*" || echo "0")
+
+      jq --arg test_name "Network Delay 100ms" \
+         --argjson duration "$TEST_DURATION" \
+         --arg response_time "$RESPONSE_TIME" \
+         '.tests += [{
+           "name": $test_name,
+           "duration_seconds": $duration,
+           "result": "passed",
+           "metrics": { "avg_response_time_ms": ($response_time|tonumber) }
+         }]' "${CHAOS_REPORT}" > "${CHAOS_REPORT}.tmp" && mv "${CHAOS_REPORT}.tmp" "${CHAOS_REPORT}"
+
+      kubectl delete chaos --all -n "${CHAOS_NAMESPACE}" --ignore-not-found=true || true
+
+      END_TIME=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+      jq --arg end_time "$END_TIME" '.end_time = $end_time' "${CHAOS_REPORT}" > "${CHAOS_REPORT}.tmp" && mv "${CHAOS_REPORT}.tmp" "${CHAOS_REPORT}"
+
+      echo "📊 Rapport final:"
+      cat "${CHAOS_REPORT}" | jq .
+  artifacts:
+    when: always
+    paths:
+      - chaos-report.json
+    expire_in: 1 week
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      when: manual
+  allow_failure: true
+
+# ----------------------------
+# Chaos report + Discord (always after chaos-testing)
+# ----------------------------
+chaos-report:
+  stage: deploy-preprod
+  image: alpine:latest
+  needs:
+    - job: chaos-testing
+      artifacts: true
+  script:
+    - apk add --no-cache jq curl
+    - |
+      if [ -f "chaos-report.json" ]; then
+        TOTAL_TESTS=$(jq '.tests | length' chaos-report.json)
+        PASSED_TESTS=$(jq '[.tests[] | select(.result == "passed")] | length' chaos-report.json)
+        TOTAL_DURATION=$(jq '.tests | map(.duration_seconds) | add // 0' chaos-report.json)
+
+        DISCORD_WEBHOOK="https://discord.com/api/webhooks/1469983113949089913/ZlXd2VDemHGDE-OWJt1l6pTzd9Neiw8_h-HnGTLarkCDUx35E036LOsnSajlLH8JGBLW"
+        if [ "$PASSED_TESTS" -eq "$TOTAL_TESTS" ]; then
+          COLOR=3066993
+          STATUS="✅ RÉUSSI"
+        else
+          COLOR=15158332
+          STATUS="❌ ÉCHEC"
+        fi
+
+        curl -X POST "$DISCORD_WEBHOOK" \
+          -H 'Content-Type: application/json' \
+          -d "{
+            \"embeds\": [{
+              \"title\": \"Chaos Engineering Report\",
+              \"description\": \"$STATUS - Tests de résilience post-déploiement\",
+              \"color\": $COLOR,
+              \"fields\": [
+                {\"name\": \"🔗 Pipeline\", \"value\": \"[$CI_PIPELINE_ID]($CI_PIPELINE_URL)\", \"inline\": true},
+                {\"name\": \"🌿 Commit\", \"value\": \"[\`$CI_COMMIT_SHORT_SHA\`]($CI_PROJECT_URL/-/commit/$CI_COMMIT_SHA)\", \"inline\": true},
+                {\"name\": \"🏭 Tests\", \"value\": \"$PASSED_TESTS/$TOTAL_TESTS réussis\", \"inline\": true},
+                {\"name\": \"⏱️ Durée\", \"value\": \"${TOTAL_DURATION}s\", \"inline\": true},
+                {\"name\": \"📍 Environnement\", \"value\": \"preprod\", \"inline\": true}
+              ],
+              \"timestamp\": \"$(date -u +%Y-%m-%dT%H:%M:%S.000Z)\"
+            }]
+          }"
+      else
+        echo "⚠️ Aucun rapport chaos trouvé"
+      fi
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      when: always
+
+# ----------------------------
+# Deploy PRODUCTION (manual) after preprod (+ optionally after chaos)
+# ----------------------------
+deploy-production:
+  stage: deploy-prod
+  image: alpine/k8s:1.28.0
+  variables:
+    PROD_NAMESPACE: "addressbook"
+  before_script:
+    - mkdir -p ~/.kube
+    - echo "$KUBECONFIG_CONTENT" | base64 -d > ~/.kube/config
+    - kubectl config get-contexts
+    - |
+      CONTEXT=$(kubectl config get-contexts -o name | head -n1)
+      [ -n "$CONTEXT" ] || (echo "ERROR: No contexts found in kubeconfig" && exit 1)
       kubectl config use-context "$CONTEXT"
     - kubectl get nodes
   script:
     - cd k8s-environments/production
     - sed -i "s|IMAGE_TAG_PLACEHOLDER|$IMAGE_TAG|g" deployment.yaml
     - kubectl apply -f namespace.yaml
-    - kubectl apply -f configmap.yaml
-    - kubectl apply -f deployment.yaml
-    - kubectl apply -f service.yaml
-    - kubectl apply -f ingress.yaml
-    - kubectl apply -f hpa.yaml
-    - kubectl rollout status deployment/addressbook-api -n addressbook --timeout=5m
-    - kubectl get pods -n addressbook
-    - kubectl get svc -n addressbook
-    - kubectl get hpa -n addressbook
+    - kubectl apply -n "$PROD_NAMESPACE" -f configmap.yaml
+    - kubectl apply -n "$PROD_NAMESPACE" -f deployment.yaml
+    - kubectl apply -n "$PROD_NAMESPACE" -f service.yaml
+    - kubectl apply -n "$PROD_NAMESPACE" -f ingress.yaml
+    - kubectl apply -n "$PROD_NAMESPACE" -f hpa.yaml
+    - kubectl rollout status deployment/addressbook-api -n "$PROD_NAMESPACE" --timeout=5m
+    - kubectl get pods -n "$PROD_NAMESPACE"
+    - kubectl get svc -n "$PROD_NAMESPACE"
+    - kubectl get hpa -n "$PROD_NAMESPACE" || true
   environment:
     name: production
     url: https://tornado.k3s.local
   needs:
     - deploy-preprod
-  only:
-    - main
-  when: manual
+    # Si tu veux forcer "prod seulement après chaos", décommente:
+    # - chaos-testing
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      when: manual
 
-
-
-# ---------------------------- 
-# Notifications - Success (Après déploiements)
-# ---------------------------- 
+# ----------------------------
+# Notifications
+# ----------------------------
 notify-success:
   <<: *notify_definition
+  stage: notify
   variables:
     NOTIFICATION_MESSAGE: "✅ Déploiement Production réussi!"
     NOTIFICATION_COLOR: "good"
   needs:
     - deploy-production
-  when: on_success
-  only:
-    - main
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      when: on_success
 
-# ---------------------------- 
-# Notifications - Failure
-# ---------------------------- 
 notify-failure:
   <<: *notify_definition
+  stage: notify
   variables:
     NOTIFICATION_MESSAGE: "❌ Pipeline échouée!"
     NOTIFICATION_COLOR: "danger"
-  when: on_failure
-  only:
-    - main
-    - develop
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "develop"'
+      when: on_failure

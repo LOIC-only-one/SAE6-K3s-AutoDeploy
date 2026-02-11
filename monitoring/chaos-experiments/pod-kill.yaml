@@ -1,16 +1,21 @@
+# Ancienne expérimentation - conservée pour référence
+# Les tests chaos sont maintenant intégrés au pipeline CI/CD
+# Voir: k8s-environments/preprod/chaos-*.yaml
+
 apiVersion: chaos-mesh.org/v1alpha1
 kind: PodChaos
 metadata:
-  name: pod-kill-experiment
-  namespace: addressbook
+  name: chaos-legacy-pod-kill
+  namespace: addressbook-preprod
+  annotations:
+    chaos-mesh.org/description: "EXPÉRIMENTATION LÉGACY - À ne pas utiliser"
 spec:
   action: pod-kill
   mode: one
   selector:
     namespaces:
-      - addressbook
+      - addressbook-preprod
     labelSelectors:
-      app: addressbook-api
-  scheduler:
-    cron: '@every 5m'
+      app: tornado-server
+      environment: preprod
   duration: '30s'

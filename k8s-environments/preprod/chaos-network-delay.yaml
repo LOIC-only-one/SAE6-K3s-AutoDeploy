@@ -1,0 +1,21 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: NetworkChaos
+metadata:
+  name: chaos-network-delay-test
+  namespace: addressbook-preprod
+  annotations:
+    chaos-mesh.org/description: "Test chaos CI/CD - délai réseau de 100ms en preprod"
+spec:
+  action: delay
+  mode: all
+  selector:
+    namespaces:
+      - addressbook-preprod
+    labelSelectors:
+      app: tornado-server
+      environment: preprod
+  delay:
+    latency: '100ms'
+    correlation: '25'
+    jitter: '0ms'
+  duration: '60s'

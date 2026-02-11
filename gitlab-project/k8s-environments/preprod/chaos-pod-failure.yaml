@@ -5,8 +5,8 @@ metadata:
   namespace: addressbook-preprod
 spec:
   action: pod-failure
-  mode: FixedPercent
-  value: "25%"
+  mode: fixed-percent
+  value: "25"
   duration: "90s"
   selector:
     namespaces:
@@ -14,5 +14,3 @@ spec:
     labelSelectors:
       app: addressbook-api
       environment: preprod
-  scheduler:
-    cron: "@every 10m"

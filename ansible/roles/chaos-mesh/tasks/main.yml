@@ -129,28 +129,44 @@
     state: directory
     mode: '0755'
 
-- name: Copy chaos experiments to remote
+- name: Display chaos testing information
+  debug:
+    msg:
+      - "🎯 Chaos Engineering intégré au pipeline CI/CD GitLab"
+      - "📍 Tests exécutés automatiquement après déploiement en preprod"
+      - "📊 Rapports disponibles dans les artifacts GitLab"
+      - "📢 Notifications Discord pour chaque exécution"
+      - "⚠️ Plus d'expérimentations automatiques sur les environnements"
+
+- name: Créer le répertoire pour les expérimentations chaos
+  file:
+    path: /tmp/chaos-experiments
+    state: directory
+    mode: '0755'
+
+- name: Copier les expérimentations chaos depuis les templates
   copy:
-    src: "{{ playbook_dir }}/../monitoring/chaos-experiments/{{ item }}"
+    src: "{{ item }}"
     dest: "/tmp/chaos-experiments/{{ item }}"
     mode: '0644'
   loop:
-    - cpu-stress.yaml
-    - memory-stress.yaml
-    - network-delay.yaml
-    - network-loss.yaml
-    - pod-kill.yaml
-    - scheduled-chaos.yaml
+    - chaos-pod-failure.yaml
+    - chaos-network-delay.yaml
 
-- name: Appliquer les expérimentations Chaos prédéfinies
+- name: Appliquer les expérimentations chaos (optionnel)
   kubernetes.core.k8s:
     kubeconfig: /etc/rancher/k3s/k3s.yaml
     state: present
     src: "/tmp/chaos-experiments/{{ item }}"
   loop:
-    - cpu-stress.yaml
-    - memory-stress.yaml
-    - network-delay.yaml
-    - network-loss.yaml
-    - pod-kill.yaml
-    - scheduled-chaos.yaml
+    - chaos-pod-failure.yaml
+    - chaos-network-delay.yaml
+  when: chaos_deploy_experiments | default(false) | bool
+  ignore_errors: true
+
+- name: Afficher les expérimentations chaos disponibles
+  debug:
+    msg:
+      - "📋 Expérimentations chaos copiées dans /tmp/chaos-experiments/"
+      - "🔧 Pour les appliquer manuellement: kubectl apply -f /tmp/chaos-experiments/"
+      - "⚙️ Variable 'chaos_deploy_experiments' pour déploiement automatique"
