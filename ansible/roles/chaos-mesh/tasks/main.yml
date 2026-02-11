@@ -1,13 +1,63 @@
 ---
 # Rôle pour déployer Chaos Mesh sur K3s
 
+- name: Check if helm binary exists
+  stat:
+    path: /usr/local/bin/helm
+  register: helm_bin
+
+- name: Ensure Helm is installed
+  when: not helm_bin.stat.exists
+  vars:
+    helm_version: "v3.12.3"
+  block:
+    - name: Download Helm {{ helm_version }}
+      get_url:
+        url: "https://get.helm.sh/helm-{{ helm_version }}-linux-amd64.tar.gz"
+        dest: "/tmp/helm-{{ helm_version }}-linux-amd64.tar.gz"
+        mode: '0644'
+
+    - name: Extract Helm
+      unarchive:
+        src: "/tmp/helm-{{ helm_version }}-linux-amd64.tar.gz"
+        dest: /tmp
+        remote_src: yes
+
+    - name: Install helm binary (move from extracted archive)
+      shell: |
+        mv /tmp/linux-amd64/helm /usr/local/bin/helm
+        chmod 0755 /usr/local/bin/helm
+      args:
+        creates: /usr/local/bin/helm
+      become: true
+
+    - name: Verify helm is installed
+      command: helm version
+      register: helm_version_out
+      changed_when: false
+
 - name: Ajouter le repository Helm de Chaos Mesh
   kubernetes.core.helm_repository:
     name: chaos-mesh
     repo_url: https://charts.chaos-mesh.org
 
+- name: Ensure python3-pip is installed (required for kubernetes python client)
+  apt:
+    name: python3-pip
+    state: present
+    update_cache: yes
+  become: true
+
+- name: Ensure system python package for Kubernetes client is installed (preferred)
+  apt:
+    name: python3-kubernetes
+    state: present
+    update_cache: yes
+  become: true
+
 - name: Créer le namespace chaos-mesh
   kubernetes.core.k8s:
+    kubeconfig: /etc/rancher/k3s/k3s.yaml
     name: chaos-mesh
     api_version: v1
     kind: Namespace
@@ -15,6 +65,7 @@
 
 - name: Installer Chaos Mesh via Helm
   kubernetes.core.helm:
+    kubeconfig: /etc/rancher/k3s/k3s.yaml
     name: chaos-mesh
     chart_ref: chaos-mesh/chaos-mesh
     release_namespace: chaos-mesh
@@ -31,6 +82,7 @@
 
 - name: Attendre que Chaos Mesh soit prêt
   kubernetes.core.k8s_info:
+    kubeconfig: /etc/rancher/k3s/k3s.yaml
     kind: Deployment
     namespace: chaos-mesh
     name: chaos-dashboard
@@ -41,6 +93,7 @@
 
 - name: Créer l'Ingress pour Chaos Dashboard
   kubernetes.core.k8s:
+    kubeconfig: /etc/rancher/k3s/k3s.yaml
     state: present
     definition:
       apiVersion: networking.k8s.io/v1
@@ -69,3 +122,35 @@
       - "✅ Chaos Mesh installé et configuré avec succès!"
       - "📊 Dashboard disponible sur: http://chaos.k3s.local"
       - "Ou via port-forward: kubectl port-forward -n chaos-mesh svc/chaos-dashboard 2333:2333"
+
+- name: Create remote directory for chaos experiments
+  file:
+    path: /tmp/chaos-experiments
+    state: directory
+    mode: '0755'
+
+- name: Copy chaos experiments to remote
+  copy:
+    src: "{{ playbook_dir }}/../monitoring/chaos-experiments/{{ item }}"
+    dest: "/tmp/chaos-experiments/{{ item }}"
+    mode: '0644'
+  loop:
+    - cpu-stress.yaml
+    - memory-stress.yaml
+    - network-delay.yaml
+    - network-loss.yaml
+    - pod-kill.yaml
+    - scheduled-chaos.yaml
+
+- name: Appliquer les expérimentations Chaos prédéfinies
+  kubernetes.core.k8s:
+    kubeconfig: /etc/rancher/k3s/k3s.yaml
+    state: present
+    src: "/tmp/chaos-experiments/{{ item }}"
+  loop:
+    - cpu-stress.yaml
+    - memory-stress.yaml
+    - network-delay.yaml
+    - network-loss.yaml
+    - pod-kill.yaml
+    - scheduled-chaos.yaml

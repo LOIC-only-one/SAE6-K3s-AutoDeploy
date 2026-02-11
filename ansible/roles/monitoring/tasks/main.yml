@@ -26,6 +26,16 @@
     - 06-grafana-config.yaml
     - 08-prometheus-alerts.yaml
 
+- name: Copier les manifestes TLS (k8s-extras)
+  copy:
+    src: "../../../monitoring/k8s-extras/{{ item }}"
+    dest: "/tmp/monitoring-manifests/{{ item }}"
+    mode: '0644'
+  loop:
+    - prometheus-ingress-tls.yaml
+    - grafana-ingress-tls.yaml
+    - chaos-ingress-tls.yaml
+
 - name: Template du déploiement Grafana avec le mot de passe
   template:
     src: grafana-deployment.yaml.j2
@@ -69,6 +79,9 @@
     - 05-kube-state-metrics.yaml
     - 06-grafana-config.yaml
     - 07-grafana-deployment.yaml
+    - prometheus-ingress-tls.yaml
+    - grafana-ingress-tls.yaml
+    - chaos-ingress-tls.yaml
   register: kubectl_apply
   changed_when: "'configured' in kubectl_apply.stdout or 'created' in kubectl_apply.stdout"
 
@@ -102,6 +115,7 @@
       - "Username: admin"
       - "Password: {{ grafana_admin_password }}"
       - "Prometheus URL: https://prometheus.k3s.local (TLS activé)"
+      - "Chaos Dashboard URL: https://chaos.k3s.local (TLS activé)"
       - ""
       - "Pour activer TLS, déployez aussi cert-manager:"
       - "  ansible-playbook deploy-enhancements.yml --tags cert-manager --ask-vault-pass"

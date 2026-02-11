@@ -282,6 +282,39 @@ resource "local_file" "ansible_inventory" {
   }
 
   provisioner "local-exec" {
+    command = <<EOT
+      echo "Configuration des entrées DNS dans /etc/hosts..."
+      sudo bash -c "
+        # Sauvegarde du fichier hosts original
+        cp /etc/hosts /etc/hosts.backup.$(date +%Y%m%d_%H%M%S)
+        
+        # Fonction pour ajouter/modifier une entrée DNS
+        update_hosts() {
+          local ip=\$1
+          local domain=\$2
+          # Supprimer l'ancienne entrée si elle existe
+          sed -i \"/^.*\\s\\+\$domain\$/d\" /etc/hosts
+          # Ajouter la nouvelle entrée
+          echo \"\$ip \$domain\" >> /etc/hosts
+        }
+        
+        # Configuration des domaines
+        update_hosts ${proxmox_vm_qemu.gitlab.default_ipv4_address} gitlab.maurer.local
+        update_hosts ${proxmox_vm_qemu.k3s_master.default_ipv4_address} grafana.k3s.local
+        update_hosts ${proxmox_vm_qemu.k3s_master.default_ipv4_address} prometheus.k3s.local
+        update_hosts ${proxmox_vm_qemu.k3s_master.default_ipv4_address} chaos.k3s.local
+        update_hosts ${proxmox_vm_qemu.k3s_master.default_ipv4_address} tornado-test.k3s.local
+        update_hosts ${proxmox_vm_qemu.k3s_master.default_ipv4_address} tornado-preprod.k3s.local
+        update_hosts ${proxmox_vm_qemu.k3s_master.default_ipv4_address} tornado.k3s.local
+        
+        echo 'Configuration DNS terminée. Contenu de /etc/hosts:'
+        cat /etc/hosts
+      "
+    EOT
+    when = create
+  }
+
+  provisioner "local-exec" {
     command = "cd ${path.module}/../ansible && ansible-playbook -i inventory.ini site.yml --vault-password-file group_vars/.vault_pass --timeout=300 -v"
     when = create
   }

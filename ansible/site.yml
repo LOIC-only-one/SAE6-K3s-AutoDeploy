@@ -38,6 +38,12 @@
   roles:
     - cert-manager
 
+- name: Déploiement Chaos Mesh et expérimentations
+  hosts: k3s_master
+  become: yes
+  roles:
+    - chaos-mesh
+
 - name: Déploiement Stack Monitoring
   hosts: k3s_master
   become: yes

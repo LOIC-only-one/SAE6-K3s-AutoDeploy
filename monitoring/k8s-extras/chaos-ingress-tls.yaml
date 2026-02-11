@@ -1,0 +1,42 @@
+---
+# Certificat TLS pour Chaos Dashboard
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: chaos-tls
+  namespace: chaos-mesh
+spec:
+  secretName: chaos-tls
+  issuerRef:
+    name: k3s-ca-issuer
+    kind: ClusterIssuer
+  commonName: chaos.k3s.local
+  dnsNames:
+  - chaos.k3s.local
+
+---
+# Ingress Chaos Dashboard avec TLS
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: chaos-dashboard
+  namespace: chaos-mesh
+  annotations:
+    kubernetes.io/ingress.class: traefik
+    cert-manager.io/cluster-issuer: k3s-ca-issuer
+spec:
+  tls:
+  - hosts:
+    - chaos.k3s.local
+    secretName: chaos-tls
+  rules:
+  - host: chaos.k3s.local
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: chaos-dashboard
+            port:
+              number: 2333

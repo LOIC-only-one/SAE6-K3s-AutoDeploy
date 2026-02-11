@@ -13,7 +13,7 @@ spec:
   stressors:
     memory:
       workers: 1
-      size: '256Mi'
+      size: '256MiB'
   duration: '2m'
   scheduler:
     cron: '@every 20m'
