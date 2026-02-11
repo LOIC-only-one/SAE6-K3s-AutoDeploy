@@ -2,6 +2,8 @@
 # Variables communes pour tous les hôtes
 # Les secrets sensibles sont maintenant dans secrets.yml (chiffré avec ansible-vault)
 
+## version stable
+
 # Domaine GitLab
 gitlab_domain: "gitlab.maurer.local"
 
