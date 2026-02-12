@@ -1,0 +1,20 @@
+---
+- name: Add Grafana Helm repo
+  kubernetes.core.helm_repository:
+    name: grafana
+    repo_url: "{{ loki_helm_repo }}"
+
+- name: Create logging namespace
+  kubernetes.core.k8s:
+    name: "{{ logging_namespace }}"
+    api_version: v1
+    kind: Namespace
+    state: present
+
+- name: Deploy Loki Stack (Loki + Promtail)
+  kubernetes.core.helm:
+    name: loki
+    chart_ref: grafana/loki-stack
+    release_namespace: "{{ logging_namespace }}"
+    values: "{{ lookup('template', 'values.yml.j2') | from_yaml }}"
+    wait: yes

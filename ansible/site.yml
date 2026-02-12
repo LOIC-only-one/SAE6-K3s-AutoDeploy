@@ -49,3 +49,10 @@
   become: yes
   roles:
     - monitoring
+
+- name: Installation Velero pour les backups K8s
+  hosts: k3s_master
+  become: yes
+  tags: velero
+  roles:
+    - velero

@@ -1,0 +1,32 @@
+#!/bin/bash
+# Velero restore demo script
+
+set -e
+
+NAMESPACE="${1:-addressbook}"
+BACKUP_NAME="${2:-{{ velero_backup_schedule }}}"
+
+echo "🚀 Starting Velero restore demo for namespace: $NAMESPACE"
+echo "📦 Using backup: $BACKUP_NAME"
+
+# Delete the namespace
+echo "🗑️ Deleting namespace $NAMESPACE..."
+kubectl --kubeconfig {{ kubeconfig_path }} delete namespace "$NAMESPACE" --ignore-not-found=true
+
+# Wait for deletion
+echo "⏳ Waiting for namespace deletion..."
+kubectl --kubeconfig {{ kubeconfig_path }} wait --for=delete namespace/"$NAMESPACE" --timeout=60s || true
+
+# Create restore
+echo "🔄 Creating restore from backup $BACKUP_NAME..."
+velero --kubeconfig {{ kubeconfig_path }} restore create restore-$NAMESPACE --from-backup "$BACKUP_NAME"
+
+# Wait for restore to complete
+echo "⏳ Waiting for restore to complete..."
+sleep 30
+
+# Check if namespace is back
+echo "✅ Checking if namespace $NAMESPACE is restored..."
+kubectl --kubeconfig {{ kubeconfig_path }} get namespace "$NAMESPACE"
+
+echo "🎉 Restore completed! Everything should be back in ~30 seconds."

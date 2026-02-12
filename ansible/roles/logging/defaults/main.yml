@@ -1,0 +1,4 @@
+---
+logging_namespace: monitoring
+loki_helm_repo: https://grafana.github.io/helm-charts
+loki_chart_version: "6.6.2"
