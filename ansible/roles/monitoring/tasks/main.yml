@@ -51,7 +51,6 @@
   loop:
     - k3s-cluster-overview.json
     - infrastructure-services.json
-    - gitlab-runners.json
     - loki-logs-dashboard.json
     - chaos-engineering.json
 
@@ -106,7 +105,6 @@
     kubectl create configmap grafana-dashboards \
       --from-file=/tmp/monitoring-manifests/k3s-cluster-overview.json \
       --from-file=/tmp/monitoring-manifests/infrastructure-services.json \
-      --from-file=/tmp/monitoring-manifests/gitlab-runners.json \
       --from-file=/tmp/monitoring-manifests/loki-logs-dashboard.json \
       --from-file=/tmp/monitoring-manifests/chaos-engineering.json \
       --namespace=monitoring \
