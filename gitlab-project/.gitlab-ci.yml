@@ -2,7 +2,9 @@ stages:
   - build
   - test
   - security
+  - deploy-test
   - deploy-preprod
+  - chaos
   - deploy-prod
   - notify
 
@@ -32,13 +34,13 @@ variables:
             \"description\": \"Pipeline $CI_PIPELINE_ID\",
             \"color\": $COLOR,
             \"fields\": [
-              {\"name\": \"🗂️ Project\", \"value\": \"$CI_PROJECT_NAME\", \"inline\": true},
-              {\"name\": \"🌿 Branch\", \"value\": \"$CI_COMMIT_REF_NAME\", \"inline\": true},
-              {\"name\": \"📝 Commit\", \"value\": \"[\`$CI_COMMIT_SHORT_SHA\`]($CI_PROJECT_URL/-/commit/$CI_COMMIT_SHA)\", \"inline\": true},
-              {\"name\": \"👤 Author\", \"value\": \"$GITLAB_USER_NAME\", \"inline\": true},
-              {\"name\": \"📊 Status\", \"value\": \"$CI_JOB_STATUS\", \"inline\": true},
-              {\"name\": \"⏱️ Duration\", \"value\": \"$CI_JOB_DURATION seconds\", \"inline\": true},
-              {\"name\": \"🔗 Pipeline\", \"value\": \"[View Pipeline]($CI_PIPELINE_URL)\", \"inline\": false}
+              {\"name\": \"Project\", \"value\": \"$CI_PROJECT_NAME\", \"inline\": true},
+              {\"name\": \"Branch\", \"value\": \"$CI_COMMIT_REF_NAME\", \"inline\": true},
+              {\"name\": \"Commit\", \"value\": \"[\`$CI_COMMIT_SHORT_SHA\`]($CI_PROJECT_URL/-/commit/$CI_COMMIT_SHA)\", \"inline\": true},
+              {\"name\": \"Author\", \"value\": \"$GITLAB_USER_NAME\", \"inline\": true},
+              {\"name\": \"Status\", \"value\": \"$CI_JOB_STATUS\", \"inline\": true},
+              {\"name\": \"Duration\", \"value\": \"$CI_JOB_DURATION seconds\", \"inline\": true},
+              {\"name\": \"Pipeline\", \"value\": \"[View Pipeline]($CI_PIPELINE_URL)\", \"inline\": false}
             ],
             \"timestamp\": \"$(date -u +%Y-%m-%dT%H:%M:%S.000Z)\"
           }]
@@ -74,6 +76,8 @@ build:
 test:
   stage: test
   image: python:3.11-slim
+  needs:
+    - build
   before_script:
     - apt-get update && apt-get install -y gcc g++ python3-dev
     - cd tornado-server
@@ -119,15 +123,13 @@ test:
     - if: '$CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "develop"'
 
 # ----------------------------
-# Syntax check (lint)
-# ----------------------------
-
-# ----------------------------
 # Integration tests
 # ----------------------------
 integration-test:
   stage: test
   image: python:3.11-slim
+  needs:
+    - build
   services:
     - name: postgres:15-alpine
       alias: postgres
@@ -139,7 +141,7 @@ integration-test:
   before_script:
     - apt-get update && apt-get install -y gcc g++ python3-dev postgresql-client
     - pip install --upgrade pip setuptools wheel
-    - pip install pytest pytest-asyncio aiohttp tornado pyyaml requests || true
+    - pip install pytest pytest-asyncio aiohttp tornado pyyaml requests
   script:
     - |
       if [ -d "tests/integration" ]; then
@@ -192,13 +194,16 @@ trivy-scan:
 # Deploy TEST (develop + feature/*)
 # ----------------------------
 deploy-test:
-  stage: test
+  stage: deploy-test
   image: alpine/k8s:1.28.0
   variables:
     TEST_NAMESPACE: "addressbook-test"
+  needs:
+    - build
   before_script:
     - mkdir -p ~/.kube
     - echo "$KUBECONFIG_CONTENT" | base64 -d > ~/.kube/config
+    - chmod 600 ~/.kube/config
     - kubectl config get-contexts
     - |
       CONTEXT=$(kubectl config get-contexts -o name | head -n1)
@@ -217,6 +222,11 @@ deploy-test:
   environment:
     name: test
     url: http://tornado-test.k3s.local
+  retry:
+    max: 2
+    when:
+      - runner_system_failure
+      - stuck_or_timeout_failure
   rules:
     - if: '$CI_COMMIT_BRANCH == "develop"'
     - if: '$CI_COMMIT_BRANCH =~ /^feature\/.*/'
@@ -229,9 +239,13 @@ deploy-preprod:
   image: alpine/k8s:1.28.0
   variables:
     PREPROD_NAMESPACE: "addressbook-preprod"
+  needs:
+    - build
+    - trivy-scan
   before_script:
     - mkdir -p ~/.kube
     - echo "$KUBECONFIG_CONTENT" | base64 -d > ~/.kube/config
+    - chmod 600 ~/.kube/config
     - kubectl config get-contexts
     - |
       CONTEXT=$(kubectl config get-contexts -o name | head -n1)
@@ -252,6 +266,11 @@ deploy-preprod:
   environment:
     name: preprod
     url: http://tornado-preprod.k3s.local
+  retry:
+    max: 2
+    when:
+      - runner_system_failure
+      - stuck_or_timeout_failure
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
       when: on_success
@@ -260,7 +279,7 @@ deploy-preprod:
 # Chaos tests (manual) AFTER deploy-preprod
 # ----------------------------
 chaos-testing:
-  stage: deploy-preprod
+  stage: chaos
   image: alpine/k8s:1.28.0
   variables:
     CHAOS_REPORT: "chaos-report.json"
@@ -273,6 +292,7 @@ chaos-testing:
     - apk add --no-cache bash jq coreutils curl
     - mkdir -p ~/.kube
     - echo "$KUBECONFIG_CONTENT" | base64 -d > ~/.kube/config
+    - chmod 600 ~/.kube/config
     - kubectl config get-contexts
     - |
       CONTEXT=$(kubectl config get-contexts -o name | head -n1)
@@ -282,7 +302,7 @@ chaos-testing:
     - |
       set -e
 
-      echo "🎯 Démarrage des tests Chaos Engineering - $(date)"
+      echo "Demarrage des tests Chaos Engineering - $(date)"
       echo "Namespace: ${CHAOS_NAMESPACE}"
 
       cat > "${CHAOS_REPORT}" << EOF
@@ -318,7 +338,7 @@ chaos-testing:
       fi
 
       if [ "${POD_COUNT}" -eq 0 ]; then
-        echo "❌ Aucun pod trouvé dans ${CHAOS_NAMESPACE} (selector='${SELECTOR}')"
+        echo "❌ Aucun pod trouve dans ${CHAOS_NAMESPACE} (selector='${SELECTOR}')"
         jq --arg msg "No pods found in namespace ${CHAOS_NAMESPACE} (selector=${SELECTOR})" \
            '.tests += [{"name":"precheck","duration_seconds":0,"result":"failed","metrics":{"reason":$msg}}]' \
            "${CHAOS_REPORT}" > "${CHAOS_REPORT}.tmp" && mv "${CHAOS_REPORT}.tmp" "${CHAOS_REPORT}"
@@ -327,7 +347,7 @@ chaos-testing:
         exit 1
       fi
 
-      echo "✅ ${POD_COUNT} pod(s) détecté(s)."
+      echo "✅ ${POD_COUNT} pod(s) detecte(s)."
 
       # Test 1: Pod Failure
       echo "🧪 Test 1: Pod Failure 25%"
@@ -400,6 +420,8 @@ chaos-testing:
 
       echo "📊 Rapport final:"
       cat "${CHAOS_REPORT}" | jq .
+  after_script:
+    - kubectl delete chaos --all -n "${CHAOS_NAMESPACE}" --ignore-not-found=true || true
   artifacts:
     when: always
     paths:
@@ -411,10 +433,10 @@ chaos-testing:
   allow_failure: true
 
 # ----------------------------
-# Chaos report + Discord (always after chaos-testing)
+# Chaos report + Discord (only if chaos-testing ran)
 # ----------------------------
 chaos-report:
-  stage: deploy-preprod
+  stage: chaos
   image: alpine:latest
   needs:
     - job: chaos-testing
@@ -430,10 +452,10 @@ chaos-report:
         DISCORD_WEBHOOK="https://discord.com/api/webhooks/1469983113949089913/ZlXd2VDemHGDE-OWJt1l6pTzd9Neiw8_h-HnGTLarkCDUx35E036LOsnSajlLH8JGBLW"
         if [ "$PASSED_TESTS" -eq "$TOTAL_TESTS" ]; then
           COLOR=3066993
-          STATUS="✅ RÉUSSI"
+          STATUS="✅ REUSSI"
         else
           COLOR=15158332
-          STATUS="❌ ÉCHEC"
+          STATUS="❌ ECHEC"
         fi
 
         curl -X POST "$DISCORD_WEBHOOK" \
@@ -444,11 +466,11 @@ chaos-report:
               \"description\": \"$STATUS - Tests de résilience post-déploiement\",
               \"color\": $COLOR,
               \"fields\": [
-                {\"name\": \"🔗 Pipeline\", \"value\": \"[$CI_PIPELINE_ID]($CI_PIPELINE_URL)\", \"inline\": true},
-                {\"name\": \"🌿 Commit\", \"value\": \"[\`$CI_COMMIT_SHORT_SHA\`]($CI_PROJECT_URL/-/commit/$CI_COMMIT_SHA)\", \"inline\": true},
-                {\"name\": \"🏭 Tests\", \"value\": \"$PASSED_TESTS/$TOTAL_TESTS réussis\", \"inline\": true},
-                {\"name\": \"⏱️ Durée\", \"value\": \"${TOTAL_DURATION}s\", \"inline\": true},
-                {\"name\": \"📍 Environnement\", \"value\": \"preprod\", \"inline\": true}
+                {\"name\": \"Pipeline\", \"value\": \"[$CI_PIPELINE_ID]($CI_PIPELINE_URL)\", \"inline\": true},
+                {\"name\": \"Commit\", \"value\": \"[\`$CI_COMMIT_SHORT_SHA\`]($CI_PROJECT_URL/-/commit/$CI_COMMIT_SHA)\", \"inline\": true},
+                {\"name\": \"Tests\", \"value\": \"$PASSED_TESTS/$TOTAL_TESTS reussis\", \"inline\": true},
+                {\"name\": \"Duree\", \"value\": \"${TOTAL_DURATION}s\", \"inline\": true},
+                {\"name\": \"Environnement\", \"value\": \"preprod\", \"inline\": true}
               ],
               \"timestamp\": \"$(date -u +%Y-%m-%dT%H:%M:%S.000Z)\"
             }]
@@ -458,19 +480,22 @@ chaos-report:
       fi
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
-      when: always
+      when: on_success
 
 # ----------------------------
-# Deploy PRODUCTION (manual) after preprod (+ optionally after chaos)
+# Deploy PRODUCTION (manual) after preprod
 # ----------------------------
 deploy-production:
   stage: deploy-prod
   image: alpine/k8s:1.28.0
   variables:
     PROD_NAMESPACE: "addressbook"
+  needs:
+    - deploy-preprod
   before_script:
     - mkdir -p ~/.kube
     - echo "$KUBECONFIG_CONTENT" | base64 -d > ~/.kube/config
+    - chmod 600 ~/.kube/config
     - kubectl config get-contexts
     - |
       CONTEXT=$(kubectl config get-contexts -o name | head -n1)
@@ -493,10 +518,11 @@ deploy-production:
   environment:
     name: production
     url: https://tornado.k3s.local
-  needs:
-    - deploy-preprod
-    # Si tu veux forcer "prod seulement après chaos", décommente:
-    # - chaos-testing
+  retry:
+    max: 2
+    when:
+      - runner_system_failure
+      - stuck_or_timeout_failure
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
       when: manual
