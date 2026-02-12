@@ -108,6 +108,7 @@
       --from-file=/tmp/monitoring-manifests/infrastructure-services.json \
       --from-file=/tmp/monitoring-manifests/gitlab-runners.json \
       --from-file=/tmp/monitoring-manifests/loki-logs-dashboard.json \
+      --from-file=/tmp/monitoring-manifests/chaos-engineering.json \
       --namespace=monitoring \
       --dry-run=client -o yaml | kubectl apply -f -
 

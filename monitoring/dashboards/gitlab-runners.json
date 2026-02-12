@@ -18,16 +18,8 @@
           "mappings": [
             {
               "options": {
-                "0": {
-                  "color": "red",
-                  "index": 0,
-                  "text": "OFFLINE"
-                },
-                "1": {
-                  "color": "green",
-                  "index": 1,
-                  "text": "ONLINE"
-                }
+                "0": { "color": "red", "index": 0, "text": "OFFLINE" },
+                "1": { "color": "green", "index": 1, "text": "ONLINE" }
               },
               "type": "value"
             }
@@ -35,39 +27,27 @@
           "thresholds": {
             "mode": "absolute",
             "steps": [
-              {
-                "color": "red",
-                "value": null
-              },
-              {
-                "color": "green",
-                "value": 1
-              }
+              { "color": "red", "value": null },
+              { "color": "green", "value": 1 }
             ]
           }
         }
       },
-      "gridPos": {
-        "h": 6,
-        "w": 4,
-        "x": 0,
-        "y": 0
-      },
+      "gridPos": { "h": 6, "w": 4, "x": 0, "y": 0 },
       "id": 1,
       "options": {
         "orientation": "auto",
         "reduceOptions": {
-          "values": false,
           "calcs": ["lastNotNull"],
-          "fields": ""
+          "fields": "",
+          "values": false
         },
         "showThresholdLabels": false,
         "showThresholdMarkers": true
       },
-      "pluginVersion": "10.2.3",
       "targets": [
         {
-          "expr": "gitlab_runner_api_request_statuses_total",
+          "expr": "max(gitlab_runner_api_request_statuses_total) or vector(0)",
           "refId": "A"
         }
       ],
@@ -78,51 +58,21 @@
       "datasource": "Prometheus",
       "fieldConfig": {
         "defaults": {
-          "color": {
-            "mode": "palette-classic"
-          },
+          "color": { "mode": "palette-classic" },
           "custom": {
             "axisCenteredZero": false,
             "axisColorMode": "text",
-            "axisLabel": "",
             "axisPlacement": "auto",
-            "barAlignment": 0,
             "drawStyle": "line",
             "fillOpacity": 10,
-            "gradientMode": "none",
-            "hideFrom": {
-              "tooltip": false,
-              "viz": false,
-              "legend": false
-            },
             "lineInterpolation": "linear",
-            "lineWidth": 1,
-            "pointSize": 5,
-            "scaleDistribution": {
-              "type": "linear"
-            },
-            "showPoints": "never",
-            "spanNulls": true
-          },
-          "mappings": [],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
+            "lineWidth": 2,
+            "showPoints": "never"
           },
           "unit": "short"
         }
       },
-      "gridPos": {
-        "h": 8,
-        "w": 10,
-        "x": 4,
-        "y": 0
-      },
+      "gridPos": { "h": 8, "w": 10, "x": 4, "y": 0 },
       "id": 2,
       "options": {
         "legend": {
@@ -130,19 +80,16 @@
           "displayMode": "table",
           "placement": "right"
         },
-        "tooltip": {
-          "mode": "multi"
-        }
+        "tooltip": { "mode": "multi" }
       },
-      "pluginVersion": "10.2.3",
       "targets": [
         {
-          "expr": "gitlab_runner_jobs{job=\"gitlab-runner\",state=\"running\"}",
+          "expr": "sum(gitlab_runner_jobs{state=\"running\"})",
           "legendFormat": "Running Jobs",
           "refId": "A"
         },
         {
-          "expr": "gitlab_runner_jobs{job=\"gitlab-runner\",state=\"waiting\"}",
+          "expr": "sum(gitlab_runner_jobs{state=\"waiting\"})",
           "legendFormat": "Waiting Jobs",
           "refId": "B"
         }
@@ -154,48 +101,23 @@
       "datasource": "Prometheus",
       "fieldConfig": {
         "defaults": {
-          "color": {
-            "mode": "thresholds"
-          },
-          "mappings": [],
+          "color": { "mode": "thresholds" },
           "thresholds": {
             "mode": "absolute",
             "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "yellow",
-                "value": 5
-              },
-              {
-                "color": "red",
-                "value": 10
-              }
+              { "color": "green", "value": null },
+              { "color": "yellow", "value": 5 },
+              { "color": "red", "value": 10 }
             ]
           },
           "unit": "short"
         }
       },
-      "gridPos": {
-        "h": 6,
-        "w": 5,
-        "x": 14,
-        "y": 0
-      },
+      "gridPos": { "h": 6, "w": 5, "x": 14, "y": 0 },
       "id": 3,
       "options": {
-        "orientation": "auto",
-        "reduceOptions": {
-          "values": false,
-          "calcs": ["lastNotNull"],
-          "fields": ""
-        },
-        "showThresholdLabels": false,
-        "showThresholdMarkers": true
+        "reduceOptions": { "calcs": ["lastNotNull"], "values": false }
       },
-      "pluginVersion": "10.2.3",
       "targets": [
         {
           "expr": "sum(gitlab_runner_jobs{state=\"running\"})",
@@ -209,43 +131,22 @@
       "datasource": "Prometheus",
       "fieldConfig": {
         "defaults": {
-          "color": {
-            "mode": "thresholds"
-          },
-          "mappings": [],
+          "color": { "mode": "thresholds" },
           "thresholds": {
             "mode": "absolute",
-            "steps": [
-              {
-                "color": "blue",
-                "value": null
-              }
-            ]
+            "steps": [{ "color": "blue", "value": null }]
           },
           "unit": "s"
         }
       },
-      "gridPos": {
-        "h": 6,
-        "w": 5,
-        "x": 19,
-        "y": 0
-      },
+      "gridPos": { "h": 6, "w": 5, "x": 19, "y": 0 },
       "id": 4,
       "options": {
-        "orientation": "auto",
-        "reduceOptions": {
-          "values": false,
-          "calcs": ["mean"],
-          "fields": ""
-        },
-        "showThresholdLabels": false,
-        "showThresholdMarkers": true
+        "reduceOptions": { "calcs": ["mean"], "values": false }
       },
-      "pluginVersion": "10.2.3",
       "targets": [
         {
-          "expr": "avg(gitlab_runner_job_duration_seconds_sum / gitlab_runner_job_duration_seconds_count)",
+          "expr": "avg(gitlab_runner_job_duration_seconds_sum / gitlab_runner_job_duration_seconds_count) or vector(0)",
           "refId": "A"
         }
       ],
@@ -254,186 +155,68 @@
     },
     {
       "datasource": "Prometheus",
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "palette-classic"
-          },
-          "custom": {
-            "hideFrom": {
-              "tooltip": false,
-              "viz": false,
-              "legend": false
-            }
-          },
-          "mappings": []
-        }
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 6,
-        "x": 0,
-        "y": 8
-      },
+      "gridPos": { "h": 8, "w": 6, "x": 0, "y": 8 },
       "id": 5,
       "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "right",
-          "values": ["value", "percent"]
-        },
-        "pieType": "pie",
-        "tooltip": {
-          "mode": "single"
-        }
+        "legend": { "displayMode": "table", "placement": "right", "values": ["value", "percent"] }
       },
-      "pluginVersion": "10.2.3",
       "targets": [
         {
-          "expr": "sum by (status) (rate(gitlab_runner_jobs_total[5m]))",
+          "expr": "sum by (status) (increase(gitlab_runner_jobs_total[1h]))",
           "legendFormat": "{{status}}",
           "refId": "A"
         }
       ],
-      "title": "Taux de succès/échec des jobs",
+      "title": "Répartition Succès/Échec (1h)",
       "type": "piechart"
     },
     {
       "datasource": "Prometheus",
       "fieldConfig": {
         "defaults": {
-          "color": {
-            "mode": "palette-classic"
-          },
-          "custom": {
-            "axisCenteredZero": false,
-            "axisColorMode": "text",
-            "axisLabel": "Jobs",
-            "axisPlacement": "auto",
-            "barAlignment": 0,
-            "drawStyle": "bars",
-            "fillOpacity": 100,
-            "gradientMode": "none",
-            "hideFrom": {
-              "tooltip": false,
-              "viz": false,
-              "legend": false
-            },
-            "lineInterpolation": "linear",
-            "lineWidth": 1,
-            "pointSize": 5,
-            "scaleDistribution": {
-              "type": "linear"
-            },
-            "showPoints": "never",
-            "spanNulls": false
-          },
-          "mappings": [],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          },
+          "custom": { "drawStyle": "bars", "fillOpacity": 100 },
           "unit": "short"
         }
       },
-      "gridPos": {
-        "h": 8,
-        "w": 9,
-        "x": 6,
-        "y": 8
-      },
+      "gridPos": { "h": 8, "w": 9, "x": 6, "y": 8 },
       "id": 6,
       "options": {
-        "legend": {
-          "calcs": ["sum"],
-          "displayMode": "table",
-          "placement": "right"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
+        "legend": { "calcs": ["sum"], "displayMode": "table", "placement": "right" }
       },
-      "pluginVersion": "10.2.3",
       "targets": [
         {
-          "expr": "increase(gitlab_runner_jobs_total{status=\"success\"}[1h])",
+          "expr": "sum(increase(gitlab_runner_jobs_total{status=\"success\"}[1h]))",
           "legendFormat": "Success",
           "refId": "A"
         },
         {
-          "expr": "increase(gitlab_runner_jobs_total{status=\"failed\"}[1h])",
+          "expr": "sum(increase(gitlab_runner_jobs_total{status=\"failed\"}[1h]))",
           "legendFormat": "Failed",
           "refId": "B"
         }
       ],
-      "title": "Jobs par statut (1h)",
+      "title": "Historique des statuts (1h)",
       "type": "timeseries"
     },
     {
       "datasource": "Prometheus",
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "thresholds"
-          },
-          "custom": {
-            "align": "auto",
-            "displayMode": "auto"
-          },
-          "mappings": [],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          }
-        }
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 9,
-        "x": 15,
-        "y": 8
-      },
+      "gridPos": { "h": 8, "w": 9, "x": 15, "y": 8 },
       "id": 7,
-      "options": {
-        "footer": {
-          "fields": "",
-          "reducer": ["sum"],
-          "show": false
-        },
-        "showHeader": true
-      },
-      "pluginVersion": "10.2.3",
       "targets": [
         {
-          "expr": "topk(10, sum by (runner) (rate(gitlab_runner_jobs_total[5m])))",
+          "expr": "topk(10, sum by (instance) (rate(gitlab_runner_jobs_total[5m])))",
           "format": "table",
           "instant": true,
           "refId": "A"
         }
       ],
-      "title": "Top 10 Runners par activité",
+      "title": "Top Runners par activité",
       "transformations": [
         {
           "id": "organize",
           "options": {
-            "excludeByName": {
-              "Time": true
-            },
-            "indexByName": {},
-            "renameByName": {
-              "runner": "Runner",
-              "Value": "Jobs/s"
-            }
+            "excludeByName": { "Time": true },
+            "renameByName": { "instance": "Runner Instance", "Value": "Jobs/s" }
           }
         }
       ],
@@ -443,16 +226,9 @@
   "schemaVersion": 36,
   "style": "dark",
   "tags": ["gitlab", "runners", "ci-cd"],
-  "templating": {
-    "list": []
-  },
-  "time": {
-    "from": "now-1h",
-    "to": "now"
-  },
-  "timepicker": {},
-  "timezone": "browser",
+  "templating": { "list": [] },
+  "time": { "from": "now-1h", "to": "now" },
   "title": "GitLab Runners Dashboard",
   "uid": "gitlab-runners",
-  "version": 1
+  "version": 2
 }
