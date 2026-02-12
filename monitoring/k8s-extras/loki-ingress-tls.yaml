@@ -1,0 +1,42 @@
+---
+# Certificat pour Loki (HTTPS)
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: loki-tls
+  namespace: monitoring
+spec:
+  secretName: loki-tls
+  issuerRef:
+    name: k3s-ca-issuer
+    kind: ClusterIssuer
+  commonName: loki.k3s.local
+  dnsNames:
+  - loki.k3s.local
+
+---
+# Ingress Loki avec TLS
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: loki-ingress
+  namespace: monitoring
+  annotations:
+    kubernetes.io/ingress.class: traefik
+    cert-manager.io/cluster-issuer: k3s-ca-issuer
+spec:
+  tls:
+  - hosts:
+    - loki.k3s.local
+    secretName: loki-tls
+  rules:
+  - host: loki.k3s.local
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: loki
+            port:
+              number: 3100

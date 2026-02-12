@@ -1,0 +1,93 @@
+{
+  "id": null,
+  "title": "Kubernetes Logs (Loki) - Complet",
+  "tags": ["k3s", "loki", "logs"],
+  "timezone": "browser",
+  "uid": "loki-k8s-logs-fixed",
+  "panels": [
+    {
+      "id": 1,
+      "title": "Volume de Logs par Namespace",
+      "type": "timeseries",
+      "gridPos": { "h": 6, "w": 24, "x": 0, "y": 0 },
+      "targets": [
+        {
+          "expr": "sum by (namespace) (count_over_time({namespace=~\".+\"} [$__interval]))",
+          "legendFormat": "{{namespace}}",
+          "refId": "A"
+        }
+      ],
+      "datasource": "Loki"
+    },
+    {
+      "id": 2,
+      "title": "Flux de Logs (Live)",
+      "type": "logs",
+      "gridPos": { "h": 12, "w": 24, "x": 0, "y": 6 },
+      "targets": [
+        {
+          "expr": "{namespace=~\"$namespace\", pod=~\"$pod\"}",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "showLabels": true,
+        "showCommonLabels": false,
+        "wrapLogLines": true,
+        "sortOrder": "Descending"
+      },
+      "datasource": "Loki"
+    },
+    {
+      "id": 3,
+      "title": "Alertes & Erreurs détectées",
+      "type": "logs",
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 18 },
+      "targets": [
+        {
+          "expr": "{namespace=~\"$namespace\"} |~ \"(?i)error|fail|exception|fatal\"",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "showLabels": true,
+        "wrapLogLines": true
+      },
+      "datasource": "Loki"
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "namespace",
+        "type": "query",
+        "datasource": "Loki",
+        "definition": "label_values(namespace)",
+        "query": "label_values(namespace)",
+        "refresh": 1,
+        "multi": false,
+        "includeAll": true,
+        "allValue": ".+"
+      },
+      {
+        "name": "pod",
+        "type": "query",
+        "datasource": "Loki",
+        "definition": "label_values({namespace=~\"$namespace\"}, pod)",
+        "query": "label_values({namespace=~\"$namespace\"}, pod)",
+        "refresh": 1,
+        "multi": false,
+        "includeAll": true,
+        "allValue": ".*"
+      }
+    ]
+  },
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "refresh": "5s",
+  "schemaVersion": 38
+}

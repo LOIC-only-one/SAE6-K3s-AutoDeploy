@@ -306,6 +306,7 @@ resource "local_file" "ansible_inventory" {
         update_hosts ${proxmox_vm_qemu.k3s_master.default_ipv4_address} tornado-test.k3s.local
         update_hosts ${proxmox_vm_qemu.k3s_master.default_ipv4_address} tornado-preprod.k3s.local
         update_hosts ${proxmox_vm_qemu.k3s_master.default_ipv4_address} tornado.k3s.local
+        update_hosts ${proxmox_vm_qemu.k3s_master.default_ipv4_address} loki.k3s.local
         
         echo 'Configuration DNS terminée. Contenu de /etc/hosts:'
         cat /etc/hosts

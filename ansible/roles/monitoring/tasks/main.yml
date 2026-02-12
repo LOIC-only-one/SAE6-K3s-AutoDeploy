@@ -35,6 +35,7 @@
     - prometheus-ingress-tls.yaml
     - grafana-ingress-tls.yaml
     - chaos-ingress-tls.yaml
+    - loki-ingress-tls.yaml
 
 - name: Template du déploiement Grafana avec le mot de passe
   template:
@@ -51,6 +52,13 @@
     - k3s-cluster-overview.json
     - infrastructure-services.json
     - gitlab-runners.json
+    - loki-logs-dashboard.json
+    - chaos-engineering.json
+
+- name: Add Grafana Helm repository
+  kubernetes.core.helm_repository:
+    name: grafana
+    repo_url: https://grafana.github.io/helm-charts
 
 - name: Créer le namespace monitoring
   shell: |
@@ -58,12 +66,48 @@
   register: kubectl_namespace
   changed_when: "'configured' in kubectl_namespace.stdout or 'created' in kubectl_namespace.stdout"
 
+- name: Install Loki stack (Loki + Promtail, sans Grafana)
+  kubernetes.core.helm:
+    kubeconfig: "{{ kubeconfig_path }}"
+    name: loki
+    chart_ref: grafana/loki-stack
+    release_namespace: monitoring
+    values:
+      loki:
+        enabled: true
+        persistence:
+          enabled: true
+          size: 10Gi
+        config:
+          # On force une config propre pour éviter les erreurs memberlist
+          common:
+            replication_factor: 1
+            ring:
+              instance_addr: 127.0.0.1
+              kvstore:
+                store: inmemory
+      promtail:
+        enabled: true
+        config:
+          # On s'assure que Promtail pointe bien vers le service Loki
+          clients:
+            - url: http://loki:3100/loki/api/v1/push
+
+- name: Attendre que les pods Loki soient ready
+  shell: |
+    kubectl wait --for=condition=ready pod -l app=loki -n monitoring --timeout=300s
+  register: wait_loki
+  retries: 3
+  delay: 10
+  until: wait_loki.rc == 0
+
 - name: Créer ConfigMap pour les dashboards Grafana
   shell: |
     kubectl create configmap grafana-dashboards \
       --from-file=/tmp/monitoring-manifests/k3s-cluster-overview.json \
       --from-file=/tmp/monitoring-manifests/infrastructure-services.json \
       --from-file=/tmp/monitoring-manifests/gitlab-runners.json \
+      --from-file=/tmp/monitoring-manifests/loki-logs-dashboard.json \
       --namespace=monitoring \
       --dry-run=client -o yaml | kubectl apply -f -
 
@@ -82,6 +126,7 @@
     - prometheus-ingress-tls.yaml
     - grafana-ingress-tls.yaml
     - chaos-ingress-tls.yaml
+    - loki-ingress-tls.yaml
   register: kubectl_apply
   changed_when: "'configured' in kubectl_apply.stdout or 'created' in kubectl_apply.stdout"
 
@@ -115,6 +160,7 @@
       - "Username: admin"
       - "Password: {{ grafana_admin_password }}"
       - "Prometheus URL: https://prometheus.k3s.local (TLS activé)"
+      - "Loki URL: https://loki.k3s.local (TLS activé)"
       - "Chaos Dashboard URL: https://chaos.k3s.local (TLS activé)"
       - ""
       - "Pour activer TLS, déployez aussi cert-manager:"

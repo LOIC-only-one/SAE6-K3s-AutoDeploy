@@ -1,85 +1,84 @@
 {
-  "dashboard": {
-    "id": null,
-    "title": "Chaos Engineering Dashboard",
-    "tags": ["chaos", "resilience", "monitoring"],
-    "timezone": "browser",
-    "panels": [
-      {
-        "id": 1,
-        "title": "Expérimentations Chaos Actives",
-        "type": "table",
-        "targets": [
-          {
-            "expr": "chaos_mesh_experiment_status",
-            "legendFormat": "{{experiment}}",
-            "refId": "A"
-          }
-        ],
-        "fieldConfig": {
-          "defaults": {
-            "mappings": [
-              {
-                "options": {
-                  "Running": {
-                    "text": "🟢 En cours",
-                    "color": "green"
-                  },
-                  "Paused": {
-                    "text": "⏸️ En pause",
-                    "color": "orange"
-                  },
-                  "Finished": {
-                    "text": "✅ Terminé",
-                    "color": "blue"
-                  }
-                },
-                "type": "value"
-              }
-            ]
-          }
+  "id": null,
+  "title": "Chaos Engineering Dashboard",
+  "tags": ["chaos", "resilience", "monitoring"],
+  "timezone": "browser",
+  "uid": "chaos-engineering-dashboard",
+  "panels": [
+    {
+      "id": 1,
+      "title": "Expérimentations Chaos Actives",
+      "type": "table",
+      "targets": [
+        {
+          "expr": "chaos_mesh_experiment_status",
+          "legendFormat": "{{experiment}}",
+          "refId": "A"
         }
-      },
-      {
-        "id": 2,
-        "title": "Impact sur les Pods",
-        "type": "graph",
-        "targets": [
-          {
-            "expr": "kube_pod_container_status_restarts_total{namespace='addressbook-preprod'}",
-            "legendFormat": "Redémarrages - {{pod}}",
-            "refId": "A"
-          }
-        ]
-      },
-      {
-        "id": 3,
-        "title": "Temps de réponse pendant Chaos",
-        "type": "graph",
-        "targets": [
-          {
-            "expr": "histogram_quantile(0.95, rate(http_request_duration_seconds_bucket{namespace='addressbook-preprod'}[5m]))",
-            "legendFormat": "95ème percentile",
-            "refId": "A"
-          }
-        ]
-      },
-      {
-        "id": 4,
-        "title": "Notifications Chaos",
-        "type": "logs",
-        "targets": [
-          {
-            "expr": "{job='chaos-notifications'}",
-            "refId": "A"
-          }
-        ]
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "options": {
+                "Running": {
+                  "text": "🟢 En cours",
+                  "color": "green"
+                },
+                "Paused": {
+                  "text": "⏸️ En pause",
+                  "color": "orange"
+                },
+                "Finished": {
+                  "text": "✅ Terminé",
+                  "color": "blue"
+                }
+              },
+              "type": "value"
+            }
+          ]
+        }
       }
-    ],
-    "time": {
-      "from": "now-1h",
-      "to": "now"
     },
-    "refresh": "30s"
-  }
+    {
+      "id": 2,
+      "title": "Impact sur les Pods",
+      "type": "graph",
+      "targets": [
+        {
+          "expr": "kube_pod_container_status_restarts_total{namespace='addressbook-preprod'}",
+          "legendFormat": "Redémarrages - {{pod}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Temps de réponse pendant Chaos",
+      "type": "graph",
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, rate(http_request_duration_seconds_bucket{namespace='addressbook-preprod'}[5m]))",
+          "legendFormat": "95ème percentile",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Notifications Chaos",
+      "type": "logs",
+      "targets": [
+        {
+          "expr": "{job='chaos-notifications'}",
+          "refId": "A"
+        }
+      ]
+    }
+  ],
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "refresh": "30s"
 }
