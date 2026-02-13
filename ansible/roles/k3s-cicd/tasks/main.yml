@@ -10,6 +10,15 @@
     regexp: "^.* {{ gitlab_domain }}$"
     state: present
 
+- name: Ajouter les domaines d'ingress (test/preprod/production) au fichier /etc/hosts
+  lineinfile:
+    path: /etc/hosts
+    line: "{{ hostvars[groups['k3s_master'][0]]['ansible_host'] }} {{ item.domain }}"
+    regexp: "^.* {{ item.domain }}$"
+    state: present
+  loop: "{{ environments }}"
+  when: groups['k3s_master'] is defined and groups['k3s_master'] | length > 0
+
 - name: Récupérer le kubeconfig depuis le master K3s
   slurp:
     src: /etc/rancher/k3s/k3s.yaml

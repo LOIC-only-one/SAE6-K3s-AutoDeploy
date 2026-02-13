@@ -7,6 +7,8 @@ Cette procédure décrit comment déployer et démontrer le Horizontal Pod Autos
 - Cluster Kubernetes opérationnel
 - Accès kubectl configuré
 - Manifestes Kubernetes prêts (dans `k8s-environments/`)
+- **MinIO déployé** : Stockage objet pour les sauvegardes Velero
+- **Velero configuré** : Sauvegarde automatique des namespaces AddressBook
 
 ## Étape 2 : Vérification du Déploiement
 
@@ -86,3 +88,30 @@ L'HPA devrait automatiquement augmenter le nombre de replicas lorsque l'utilisat
 - Le scaling up en production est plus agressif (jusqu'à 100% par minute) pour répondre rapidement à la charge.
 - Le scale-down est plus conservateur (50% par minute) pour éviter les oscillations.
 - Assurez-vous que les metrics server est installé dans le cluster pour que l'HPA fonctionne.
+
+## Sauvegarde et Récupération (Bonus)
+
+Votre infrastructure inclut maintenant Velero avec MinIO pour la sauvegarde :
+
+### Vérifier les sauvegardes :
+```bash
+velero backup get
+kubectl get schedules -n velero
+```
+
+### Créer une sauvegarde manuelle :
+```bash
+velero backup create emergency-backup --include-namespaces addressbook-preprod
+```
+
+### Restaurer depuis une sauvegarde :
+```bash
+velero restore create restore-test --from-backup test-backup
+```
+
+### Accéder à MinIO :
+```bash
+# Via port-forward
+kubectl port-forward -n minio-system svc/minio 9000:9000
+# Puis accéder à http://localhost:9000 (minioadmin/minioadmin)
+```
