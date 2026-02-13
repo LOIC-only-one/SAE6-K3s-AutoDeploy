@@ -26,6 +26,30 @@ Verification du pods de metrics :
 
 kubectl top pods -n addressbook-preprod 
 
+## Étape 2.5 : Ajout de Données de Test
+
+Pour démontrer les différences entre environnements, ajoutez des données spécifiques à chaque environnement :
+
+### Pour Preprod :
+```bash
+cd DOCUMENTATIONS/DEMONSTRATION/01-pipeline
+./add-data-preprod.sh
+```
+
+### Pour Production :
+```bash
+cd DOCUMENTATIONS/DEMONSTRATION/01-pipeline
+./add-data-prod.sh
+```
+
+Ces scripts ajoutent des adresses différentes dans chaque environnement, permettant de vérifier l'isolation des données.
+
+Vérifiez les données :
+```bash
+curl -k https://tornado-preprod.k3s.local/addresses
+curl -k https://tornado.k3s.local/addresses
+```
+
 ## Étape 3 : Démonstration de la Mise à l'Échelle
 
 Pour démontrer l'autoscaling, nous allons simuler une charge élevée sur l'application.
