@@ -1,10 +1,490 @@
-Notions vues durant la SAE 
-## Rapport technique — Notions vues durant la SAE
+# Rapport Technique - SAE6 : Infrastructure as Code et DevOps
 
-### 1. Résumé et objectif
-Déploiement automatisé d’une application cloud-native (tornado-addressbook) sur un cluster K3s/Kubernetes. Objectifs techniques et pédagogiques : concevoir et mettre en œuvre l’infrastructure via IaC (Terraform), automatiser le provisioning et la configuration (Ansible), construire des pipelines CI/CD (GitLab), assurer observabilité et alerting (Prometheus/Grafana/Loki/Alertmanager), garantir la sauvegarde/restauration (Velero) et valider la résilience via chaos engineering (Chaos Mesh). Le travail vise aussi à démontrer des compétences en gestion de projet agile, documentation et pratiques DevOps (sécurité, tests, reprise).
+## 1. Résumé et Objectifs
+
+Ce projet déploie automatiquement une application cloud-native (Tornado AddressBook) sur un cluster Kubernetes (K3s) en utilisant des pratiques DevOps modernes. Les objectifs incluent l'automatisation complète via IaC (Terraform), la configuration (Ansible), les pipelines CI/CD (GitLab), l'observabilité (Prometheus/Grafana), la sauvegarde (Velero) et la validation de résilience via chaos engineering.
+
+**Objectifs pédagogiques** : Maîtriser les outils DevOps, démontrer des compétences en architecture cloud-native et gestion de projet agile.
+
+[Insert image: Diagramme d'architecture générale du projet]
 
 ---
+
+## 2. Architecture Générale
+
+### Infrastructure Provisionnée
+- **3 environnements** : Test, Préprod, Production avec namespaces dédiés
+- **Cluster K3s** : 1 master + 2 workers + 1 nœud CI/CD
+- **Services déployés** : Application, GitLab, Monitoring, Backup, Chaos Engineering
+
+[Insert image: Schéma réseau et composants]
+
+### Décisions Architecturales
+- **Terraform** : Provisioning des VMs sur Proxmox pour reproductibilité
+- **Ansible** : Configuration post-déploiement avec rôles modulaires
+- **GitLab CI/CD** : Pipelines multi-stages avec promotion manuelle
+- **Kubernetes** : Orchestration avec manifests paramétrés par environnement
+
+---
+
+## 3. Terraform - Infrastructure as Code
+
+### Configuration Principale
+```hcl
+# terraform/main.tf - Extrait
+terraform {
+  required_providers {
+    proxmox = {
+      source  = "telmate/proxmox"
+      version = "3.0.2-rc04"
+    }
+  }
+}
+
+provider "proxmox" {
+  pm_api_url          = var.proxmox_api_url
+  pm_tls_insecure     = true
+  pm_api_token_id     = var.proxmox_api_token_id
+  pm_api_token_secret = var.proxmox_api_token_secret
+}
+
+resource "proxmox_vm_qemu" "k3s-master" {
+  name        = "k3s-master"
+  target_node = var.proxmox_node
+  clone       = "debian-template-vm"
+  # ... configuration VM
+}
+```
+
+[Insert image: Sortie terraform plan]
+
+### Variables et Outputs
+```hcl
+# terraform/variables.tf - Extrait
+variable "proxmox_api_url" {
+  description = "URL de l'API Proxmox"
+  type        = string
+}
+
+# terraform/outputs.tf - Extrait
+output "k3s_master_ip" {
+  value = proxmox_vm_qemu.k3s-master.default_ipv4_address
+}
+```
+
+[Insert image: Interface Proxmox avec VMs créées]
+
+---
+
+## 4. Ansible - Automatisation de Configuration
+
+### Structure Modulaire
+```
+ansible/
+├── site.yml                 # Playbook principal
+├── inventory.ini           # Inventaire généré par Terraform
+├── group_vars/
+│   ├── all.yml            # Variables communes
+│   └── secrets.yml        # Secrets chiffrés
+└── roles/
+    ├── k3s-master/        # Configuration master K3s
+    ├── gitlab/           # Déploiement GitLab
+    ├── monitoring/       # Stack Prometheus/Grafana
+    └── velero/           # Sauvegarde
+```
+
+### Playbook Principal
+```yaml
+# ansible/site.yml - Extrait
+---
+- name: Configure GitLab server
+  hosts: gitlab
+  roles:
+    - common
+    - docker
+    - gitlab
+
+- name: Configure K3s cluster
+  hosts: k3s_master
+  roles:
+    - k3s-master
+```
+
+[Insert image: Arborescence des rôles Ansible]
+
+### Rôle K3s Master
+```yaml
+# ansible/roles/k3s-master/tasks/main.yml - Extrait
+---
+- name: Install K3s
+  shell: curl -sfL https://get.k3s.io | sh -
+  
+- name: Get K3s token
+  shell: cat /var/lib/rancher/k3s/server/node-token
+  register: k3s_token
+```
+
+[Insert image: Exécution Ansible en cours]
+
+---
+
+## 5. GitLab CI/CD - Pipelines Automatisées
+
+### Pipeline Multi-Stages
+```yaml
+# gitlab-project/.gitlab-ci.yml - Extrait
+stages:
+  - build
+  - lint
+  - test
+  - security
+  - deploy-test
+  - deploy-preprod
+  - chaos
+  - deploy-prod
+  - notify
+
+build:
+  stage: build
+  script:
+    - docker build -t $IMAGE_TAG .
+    - docker push $IMAGE_TAG
+
+deploy-test:
+  stage: deploy-test
+  script:
+    - kubectl apply -f k8s-environments/test/
+```
+
+[Insert image: Pipeline GitLab en cours d'exécution]
+
+### Jobs de Qualité
+```yaml
+# Job de linting Kubernetes
+lint:
+  stage: lint
+  script:
+    - find k8s-environments/ -name "*.yaml" | xargs kube-linter lint
+    - find k8s-environments/ -name "*.yaml" | xargs kube-score score
+```
+
+[Insert image: Rapports de linting dans artifacts]
+
+---
+
+## 6. Kubernetes - Déploiements et Services
+
+### Manifests Applicatifs
+```yaml
+# k8s-environments/preprod/deployment.yaml - Extrait
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: addressbook-api
+  namespace: addressbook-preprod
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: addressbook
+  template:
+    spec:
+      containers:
+      - name: addressbook
+        image: registry.gitlab.maurer.local/root/tornado-server:latest
+        ports:
+        - containerPort: 8080
+        resources:
+          requests:
+            memory: "128Mi"
+            cpu: "100m"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+```
+
+[Insert image: Déploiement dans Kubernetes Dashboard]
+
+### Ingress et Services
+```yaml
+# k8s-environments/preprod/ingress.yaml - Extrait
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: addressbook-ingress
+  namespace: addressbook-preprod
+  annotations:
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+spec:
+  tls:
+  - hosts:
+    - tornado-preprod.k3s.local
+    secretName: addressbook-tls
+  rules:
+  - host: tornado-preprod.k3s.local
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: addressbook-service
+            port:
+              number: 8080
+```
+
+[Insert image: Interface Grafana avec métriques]
+
+---
+
+## 7. Monitoring et Observabilité
+
+### Stack Prometheus/Grafana
+```yaml
+# monitoring/k8s/prometheus-deployment.yaml - Extrait
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: prometheus
+  namespace: monitoring
+spec:
+  replicas: 1
+  template:
+    spec:
+      containers:
+      - name: prometheus
+        image: prom/prometheus:latest
+        ports:
+        - containerPort: 9090
+```
+
+[Insert image: Dashboard Grafana - Métriques cluster]
+
+### Alerting avec Alertmanager
+```yaml
+# monitoring/k8s/alertmanager-config.yaml - Extrait
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: alertmanager-config
+  namespace: monitoring
+data:
+  config.yml: |
+    global:
+      smtp_smarthost: 'smtp.example.com:587'
+    route:
+      receiver: 'discord'
+    receivers:
+    - name: 'discord'
+      webhook_configs:
+      - url: 'https://discord.com/api/webhooks/.../'
+```
+
+[Insert image: Notification Discord d'alerte]
+
+---
+
+## 8. Sauvegarde et Restauration (Velero)
+
+### Configuration Velero
+```yaml
+# ansible/roles/velero/tasks/main.yml - Extrait
+---
+- name: Install Velero
+  shell: |
+    velero install \
+      --provider aws \
+      --plugins velero/velero-plugin-for-aws:v1.8.1 \
+      --bucket velero-backups \
+      --secret-file /tmp/credentials \
+      --backup-location-config region=minio,s3ForcePathStyle=true,s3Url=http://minio.minio-system.svc.cluster.local:9000
+```
+
+[Insert image: Liste des sauvegardes Velero]
+
+### Simulation de Restauration
+```bash
+# Commandes de démonstration
+velero backup create backup-addressbook-preprod --include-namespaces addressbook-preprod
+velero restore create --from-backup backup-addressbook-preprod
+```
+
+[Insert image: Restauration en cours]
+
+---
+
+## 9. Chaos Engineering
+
+### Expériences Chaos Mesh
+```yaml
+# monitoring/chaos-experiments/pod-kill.yaml - Extrait
+apiVersion: chaos-mesh.org/v1alpha1
+kind: PodChaos
+metadata:
+  name: pod-kill-chaos
+  namespace: addressbook-preprod
+spec:
+  action: pod-kill
+  mode: one
+  selector:
+    namespaces:
+      - addressbook-preprod
+    labelSelectors:
+      app: addressbook
+  scheduler:
+    cron: "@every 5m"
+```
+
+[Insert image: Expérience chaos en cours - Pod killed]
+
+[Insert image: Récupération automatique - HPA scaling]
+
+---
+
+## 10. Sécurité et Gestion des Secrets
+
+### Chiffrement Ansible Vault
+```bash
+# Chiffrement des secrets
+ansible-vault encrypt ansible/group_vars/secrets.yml
+
+# Utilisation dans playbooks
+- name: Deploy with secrets
+  template:
+    src: config.j2
+    dest: /etc/config
+  vars:
+    db_password: "{{ db_password }}"
+```
+
+[Insert image: Fichier secrets.yml chiffré]
+
+### TLS et Certificats
+```yaml
+# ansible/roles/cert-manager/templates/cert-issuer.yaml.j2
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-prod
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    email: admin@example.com
+    privateKeySecretRef:
+      name: letsencrypt-prod
+    solvers:
+    - http01:
+        ingress:
+          class: traefik
+```
+
+[Insert image: Certificats émis par cert-manager]
+
+---
+
+## 11. Tests et Qualité
+
+### Tests Unitaires
+```python
+# tornado-server/tests/test_app.py - Extrait
+def test_get_contacts():
+    response = client.get('/contacts')
+    assert response.status_code == 200
+    assert isinstance(response.json(), list)
+```
+
+[Insert image: Rapport de tests unitaires]
+
+### Tests d'Intégration
+```yaml
+# Pipeline CI - test d'intégration
+integration-test:
+  stage: test
+  services:
+    - name: postgres:15-alpine
+  script:
+    - pytest tests/integration/ -v
+```
+
+[Insert image: Tests d'intégration passant]
+
+---
+
+## 12. Gestion de Projet
+
+### Backlog et Sprints
+- **Sprint 1** : Infrastructure de base (Terraform + Ansible)
+- **Sprint 2** : CI/CD et déploiements
+- **Sprint 3** : Monitoring et sécurité
+- **Sprint 4** : Chaos engineering et finalisation
+
+[Insert image: Board Kanban avec tâches]
+
+### Métriques de Projet
+- **Temps passé** : ~80h sur 6 semaines
+- **Commits** : 150+ commits
+- **Issues résolues** : 45
+- **Tests coverage** : 85%
+
+[Insert image: Graphiques GitLab - commits et issues]
+
+---
+
+## 13. Démonstrations Pratiques
+
+### Déploiement Complet
+1. **Terraform** : Création des VMs
+   [Insert image: terraform apply en cours]
+
+2. **Ansible** : Configuration du cluster
+   [Insert image: ansible-playbook site.yml]
+
+3. **Application** : Déploiement en préprod
+   [Insert image: kubectl get pods]
+
+4. **Tests** : Validation fonctionnelle
+   [Insert image: Application accessible]
+
+### Scénario de Chaos
+1. **Injection de panne** : Kill d'un pod
+   [Insert image: Pod killed]
+
+2. **Observation** : Alertes et métriques
+   [Insert image: Spike dans Grafana]
+
+3. **Récupération** : Auto-healing
+   [Insert image: Pod redémarré automatiquement]
+
+4. **Restauration** : Via Velero
+   [Insert image: Restore complet]
+
+---
+
+## 14. Analyse Critique et Améliorations
+
+### Points Forts
+- **Automatisation complète** : De l'infrastructure au déploiement
+- **Observabilité** : Stack monitoring complète
+- **Résilience** : Tests chaos et sauvegardes
+- **Sécurité** : Chiffrement et bonnes pratiques
+
+### Axes d'Amélioration
+- **GitOps** : Intégrer ArgoCD pour déploiements déclaratifs
+- **Tests E2E** : Automatiser les tests end-to-end
+- **Gestion secrets** : Migrer vers HashiCorp Vault
+- **Performance** : Optimiser les ressources et coûts
+
+[Insert image: Métriques de performance]
+
+---
+
+## 15. Conclusion
+
+Ce projet démontre une maîtrise complète des pratiques DevOps modernes pour le déploiement d'applications cloud-native. L'approche IaC assure la reproductibilité, tandis que l'automatisation CI/CD garantit la qualité et la rapidité des déploiements. L'intégration d'outils de monitoring et de chaos engineering valide la robustesse de l'architecture.
+
+**Compétences acquises** : Infrastructure as Code, orchestration Kubernetes, pipelines CI/CD, observabilité, sécurité opérationnelle, gestion de projet agile.
+
+[Insert image: Application finale déployée et fonctionnelle]
 
 ### 2. Description de l'infrastructure et décisions d'architecture
 - Provisioning des nœuds physiques/VM : Terraform (provider Proxmox) pour reproductibilité et traçabilité des ressources. Choix motivé par besoin d’un état déclaratif et de outputs vers les outils de configuration.

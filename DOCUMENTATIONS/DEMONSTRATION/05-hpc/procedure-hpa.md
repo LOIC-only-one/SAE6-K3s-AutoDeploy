@@ -2,116 +2,64 @@
 
 Cette procédure décrit comment déployer et démontrer le Horizontal Pod Autoscaler (HPA) pour l'application AddressBook dans les environnements preprod et production.
 
-## Prérequis
+## Scénario de démonstration : Test de montée en charge et observation des effets sur le cluster
 
-- Cluster Kubernetes opérationnel
-- Accès kubectl configuré
-- Manifestes Kubernetes prêts (dans `k8s-environments/`)
-- **MinIO déployé** : Stockage objet pour les sauvegardes Velero
-- **Velero configuré** : Sauvegarde automatique des namespaces AddressBook
-
-## Étape 2 : Vérification du Déploiement
-
-Vérifiez que les pods sont déployés et que l'HPA est actif :
-
+### 1. Préparation - État initial du cluster
 ```bash
-# Pour preprod
+# Vérifier l'état initial des pods et HPA
 kubectl get pods -n addressbook-preprod
 kubectl get hpa -n addressbook-preprod
-
-# Pour production
-kubectl get pods -n addressbook
-kubectl get hpa -n addressbook
+kubectl top nodes  # Utilisation CPU/Mémoire des nœuds
+kubectl top pods -n addressbook-preprod  # Utilisation des pods
 ```
 
-Verification du pods de metrics : 
-
-kubectl top pods -n addressbook-preprod 
-
-## Étape 2.5 : Ajout de Données de Test
-
-Pour démontrer les différences entre environnements, ajoutez des données spécifiques à chaque environnement :
-
-### Pour Preprod :
+### 2. Lancement du test de charge
 ```bash
-cd DOCUMENTATIONS/DEMONSTRATION/01-pipeline
-./add-data-preprod.sh
+# Utiliser hey pour générer de la charge
+hey -n 10000 -c 50 -q 10 http://tornado-preprod.k3s.local/addresses
+
+# Ou utiliser un script simple
+for i in {1..1000}; do
+  curl -s http://tornado-preprod.k3s.local/addresses > /dev/null &
+done
+wait
 ```
 
-### Pour Production :
+### 3. Observation en temps réel
 ```bash
-cd DOCUMENTATIONS/DEMONSTRATION/01-pipeline
-./add-data-prod.sh
-```
-
-Ces scripts ajoutent des adresses différentes dans chaque environnement, permettant de vérifier l'isolation des données.
-
-Vérifiez les données :
-```bash
-curl -k https://tornado-preprod.k3s.local/addresses
-curl -k https://tornado.k3s.local/addresses
-```
-
-## Étape 3 : Démonstration de la Mise à l'Échelle
-
-Pour démontrer l'autoscaling, nous allons simuler une charge élevée sur l'application.
-
-### Méthode Manuelle : Utilisation d'un Load Generator (recommandé)
-
-Installez un outil de génération de charge comme `hey` ou utilisez un pod busybox pour simuler des requêtes.
-
-Installation de `hey` :
-
-```bash
-go install github.com/rakyll/hey@latest
-```
-
-### Observation du Scaling
-
-Surveillez le nombre de pods :
-
-```bash
+# Terminal 1 : Suivre le scaling des pods
 watch kubectl get pods -n addressbook-preprod
-# ou
+
+# Terminal 2 : Suivre les métriques HPA
 watch kubectl get hpa -n addressbook-preprod
+
+# Terminal 3 : Observer l'utilisation des ressources
+watch kubectl top pods -n addressbook-preprod
+watch kubectl top nodes
 ```
 
-L'HPA devrait automatiquement augmenter le nombre de replicas lorsque l'utilisation CPU dépasse 70% ou mémoire 80%.
+### 4. Vérification dans Grafana
+- Ouvrir Grafana : http://grafana.k3s.local
+- Dashboard "Kubernetes / Compute Resources / Cluster"
+- Observer l'augmentation de CPU/Mémoire
+- Dashboard "Kubernetes / Compute Resources / Namespace (Pods)"
+- Voir les nouveaux pods apparaître
 
-### Configuration HPA
-
-- **Preprod** : Min 2, Max 4 replicas
-- **Production** : Min 3, Max 10 replicas, avec politiques de scaling avancées
-
-## Notes
-
-- Le scaling up en production est plus agressif (jusqu'à 100% par minute) pour répondre rapidement à la charge.
-- Le scale-down est plus conservateur (50% par minute) pour éviter les oscillations.
-- Assurez-vous que les metrics server est installé dans le cluster pour que l'HPA fonctionne.
-
-## Sauvegarde et Récupération (Bonus)
-
-Votre infrastructure inclut maintenant Velero avec MinIO pour la sauvegarde :
-
-### Vérifier les sauvegardes :
+### 5. Analyse post-test
 ```bash
-velero backup get
-kubectl get schedules -n velero
+# Vérifier les événements
+kubectl get events -n addressbook-preprod --sort-by=.metadata.creationTimestamp
+
+# Vérifier les logs de l'HPA
+kubectl describe hpa addressbook-hpa -n addressbook-preprod
+
+# Comparer les métriques avant/après
+kubectl top pods -n addressbook-preprod
 ```
 
-### Créer une sauvegarde manuelle :
+### 6. Nettoyage - Scale down automatique
 ```bash
-velero backup create emergency-backup --include-namespaces addressbook-preprod
-```
-
-### Restaurer depuis une sauvegarde :
-```bash
-velero restore create restore-test --from-backup test-backup
-```
-
-### Accéder à MinIO :
-```bash
-# Via port-forward
-kubectl port-forward -n minio-system svc/minio 9000:9000
-# Puis accéder à http://localhost:9000 (minioadmin/minioadmin)
+# Arrêter la charge et observer le scale down
+# L'HPA devrait réduire automatiquement le nombre de replicas
+watch kubectl get pods -n addressbook-preprod
 ```
