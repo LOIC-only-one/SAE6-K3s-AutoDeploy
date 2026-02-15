@@ -1,5 +1,6 @@
 stages:
   - build
+  - lint
   - test
   - security
   - deploy-test
@@ -69,6 +70,59 @@ build:
       when: on_success
     - if: '$CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "develop"'
       when: on_success
+
+# ----------------------------
+# Lint (Kubernetes best practices)
+# ----------------------------
+lint:
+  stage: lint
+  image: alpine:latest
+  before_script:
+    - apk add --no-cache curl jq
+    # Install kube-linter
+    - curl -LO https://github.com/stackrox/kube-linter/releases/latest/download/kube-linter-linux.tar.gz
+    - tar -xzf kube-linter-linux.tar.gz
+    - chmod +x kube-linter
+    - mv kube-linter /usr/local/bin/
+    # Install kube-score
+    - curl -LO https://github.com/zegl/kube-score/releases/latest/download/kube-score-linux-amd64.tar.gz
+    - tar -xzf kube-score-linux-amd64.tar.gz
+    - chmod +x kube-score
+    - mv kube-score /usr/local/bin/
+  script:
+    # Kubernetes manifests linting
+    - echo "=== Kubernetes Best Practices ==="
+    - |
+      find k8s-environments/ -name "*.yaml" -o -name "*.yml" | while read -r file; do
+        echo "Linting $file"
+        kube-linter lint "$file" --format json >> kube-linter-report.json || echo "Kube-linter warning for $file"
+        kube-score score "$file" --output-format ci >> kube-score-report.txt || echo "Kube-score warning for $file"
+      done
+    
+    # Generate summary
+    - |
+      echo "# Kubernetes Linting Summary" > lint-summary.md
+      echo "" >> lint-summary.md
+      if [ -f kube-linter-report.json ]; then
+        KUBE_LINTER_ISSUES=$(jq '. | length' kube-linter-report.json 2>/dev/null || echo "0")
+        echo "- Kube-linter issues: $KUBE_LINTER_ISSUES" >> lint-summary.md
+      fi
+      if [ -f kube-score-report.txt ]; then
+        KUBE_SCORE_ISSUES=$(grep -c "CRITICAL\|WARNING\|INFO" kube-score-report.txt 2>/dev/null || echo "0")
+        echo "- Kube-score issues: $KUBE_SCORE_ISSUES" >> lint-summary.md
+      fi
+      cat lint-summary.md
+  artifacts:
+    when: always
+    paths:
+      - kube-linter-report.json
+      - kube-score-report.txt
+      - lint-summary.md
+    expire_in: 1 week
+  allow_failure: true
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "develop"'
 
 # ----------------------------
 # Unit tests

@@ -61,10 +61,13 @@ Le projet est organisé selon la structure suivante :
 - **SSH client** : Configuré pour l'accès aux VMs
 - **Git** : Pour le versioning
 
-### Sur le template Proxmox
-- **Template Debian** nommé `debian-template-vm`
-- **Serveur SSH** installé et configuré
-- **Accès root** activé
+### Sur Proxmox
+- **Template de base** : Un template VM Debian (nom : `debian-template-vm`) avec :
+  - Debian 11/12 installé
+  - SSH activé et configuré
+  - Utilisateur `toto` avec sudo
+  - Outils de base installés (curl, wget, etc.)
+  - Clonable pour créer les VMs du cluster
 
 ### Autorisations Proxmox
 - **Token API** avec permissions : `pve-admin`, `administrateur`, `pve-vm`
