@@ -13,7 +13,6 @@ gitlab_project_description: "Application Tornado Server - SAE6 BUT3"
 gitlab_project_visibility: "private"
 
 # Configuration réseau
-k3s_cluster_domain: "k3s.local"
 
 # Configuration des environnements
 environments:
