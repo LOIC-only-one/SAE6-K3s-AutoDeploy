@@ -14,11 +14,11 @@ Gérer la pipeline d’une application orientée cloud
 
 Ce projet s'inscrit dans une démarche d'automatisation complète du cycle de vie d'une application cloud-native, depuis le provisioning de l'infrastructure jusqu'au monitoring en production. L'objectif principal consiste à déployer l'application Tornado AddressBook sur un cluster Kubernetes (K3s) en appliquant les principes DevOps modernes et l'Infrastructure as Code (IaC). Cette approche garantit la reproductibilité, la traçabilité et la maintenabilité de l'ensemble de la plateforme.
 
-Le projet répond à plusieurs enjeux techniques majeurs. Premièrement, il automatise l'intégralité du processus de déploiement pour éliminer les interventions manuelles sources d'erreurs. Deuxièmement, il met en place une chaîne CI/CD robuste permettant de valider la qualité du code avant chaque déploiement. Troisièmement, il intègre une stack d'observabilité complète pour assurer le monitoring temps réel et faciliter le diagnostic des incidents. Enfin, il implémente des mécanismes de sauvegarde et des tests de résilience pour garantir la continuité de service.
+Le projet répond à plusieurs enjeux techniques. Premièrement, il automatise l'intégralité du processus de déploiement pour éliminer les interventions manuelles sources d'erreurs. Deuxièmement, il met en place une chaîne CI/CD permettant de valider la qualité du code avant chaque déploiement. Troisièmement, il intègre une stack d'observabilité pour assurer le monitoring temps réel et faciliter le diagnostic des incidents. Enfin, il implémente des mécanismes de sauvegarde et des tests de résilience pour garantir la continuité de service.
 
 ### 1.2 Architecture technique
 
-La stack technique repose sur plusieurs composants clés travaillant en synergie. Pour le provisioning de l'infrastructure, Terraform a été retenu pour sa capacité à décrire l'infrastructure de manière déclarative et à générer des outputs exploitables par les outils de configuration. Ansible prend ensuite le relais pour configurer les nœuds de manière idempotente, en appliquant des rôles modulaires réutilisables. L'orchestration des conteneurs s'appuie sur Kubernetes K3s, une distribution légère particulièrement adaptée aux environnements de développement et aux VMs à ressources limitées.
+La stack technique repose sur plusieurs composants travaillant en synergie. Pour le provisioning de l'infrastructure, Terraform a été retenu pour sa capacité à décrire l'infrastructure de manière déclarative et à générer des outputs exploitables par les outils de configuration. Ansible prend ensuite le relais pour configurer les nœuds de manière idempotente, en appliquant des rôles modulaires. L'orchestration des conteneurs s'appuie sur Kubernetes K3s, une distribution légère adaptée aux environnements de développement et aux VMs à ressources limitées.
 
 Le cluster est composé d'un nœud master assurant le control plane, de deux workers hébergeant les charges applicatives, et d'un nœud dédié aux outils CI/CD. Cette séparation permet d'isoler les processus de build et de déploiement du trafic applicatif en production. GitLab a été choisi comme plateforme CI/CD pour son approche auto-hébergée et son registry Docker intégré. La stack de monitoring regroupe Prometheus pour la collecte de métriques, Grafana pour la visualisation, Loki pour l'agrégation des logs, et Alertmanager pour le routage des alertes. Velero assure les sauvegardes en s'appuyant sur un backend S3-compatible, tandis que Chaos Mesh permet de simuler des pannes pour valider la résilience du système.
 
@@ -26,9 +26,9 @@ Le cluster est composé d'un nœud master assurant le control plane, de deux wor
 
 Le projet a abouti à la mise en production d'une plateforme complètement automatisée. Le cluster Kubernetes est déployable de zéro en moins de 30 minutes grâce aux scripts Terraform et Ansible. L'application Tornado AddressBook est disponible sur trois environnements distincts (test, preprod, production) avec des configurations adaptées à chaque contexte. Le pipeline CI/CD exécute systématiquement les tests unitaires, les analyses de sécurité et les vérifications de qualité avant tout déploiement. Les promotions vers les environnements sensibles (preprod et production) nécessitent une validation manuelle pour garantir un contrôle humain sur les changements critiques.
 
-La stack de monitoring est pleinement opérationnelle avec plusieurs dashboards Grafana fournissant une visibilité sur la santé du cluster, les performances applicatives et l'activité des pipelines CI/CD. Des règles d'alerting ont été configurées pour notifier l'équipe via Discord en cas d'anomalie. Les sauvegardes Velero s'exécutent quotidiennement et ont été testées avec succès, permettant une restauration complète d'un namespace en moins de deux minutes. Enfin, plusieurs scénarios de chaos engineering ont été validés, démontrant la capacité du système à récupérer automatiquement après des pannes de pods, des latences réseau ou des surcharges CPU.
+La stack de monitoring est opérationnelle avec plusieurs dashboards Grafana fournissant une visibilité sur la santé du cluster, les performances applicatives et l'activité des pipelines CI/CD. Les sauvegardes Velero s'exécutent quotidiennement et ont été testées, permettant une restauration complète d'un namespace en de deux minutes. Enfin, plusieurs scénarios de chaos engineering ont été validés, démontrant la capacité du système à récupérer automatiquement après des pannes de pods, des latences réseau ou des surcharges CPU.
 
-**[Image : Architecture générale du projet]**
+![image-20260216124938470](assets/image-20260216124938470.png)
 
 ---
 
@@ -36,19 +36,19 @@ La stack de monitoring est pleinement opérationnelle avec plusieurs dashboards 
 
 ### 2.1 Vue d'ensemble de l'infrastructure
 
-L'infrastructure déployée repose sur un cluster Kubernetes K3s composé de quatre nœuds virtuels hébergés sur une infrastructure Proxmox. Le nœud master héberge le control plane et gère l'état du cluster via etcd. Les deux workers exécutent les pods applicatifs répartis selon les namespaces (test, preprod, production). Un quatrième nœud est dédié à l'écosystème CI/CD avec GitLab et ses runners. Cette architecture permet une séparation claire des responsabilités et facilite l'évolution indépendante de chaque composant.
+L'infrastructure déployée repose sur un cluster Kubernetes K3s composé de trois nœuds virtuels hébergés sur une infrastructure Proxmox. Le nœud master héberge le control plane et gère l'état du cluster via etcd. Les deux workers exécutent les pods applicatifs répartis selon les namespaces (test, preprod, production). Une quatrième VM est dédié à l'écosystème CI/CD avec GitLab et ses runners. Cette architecture permet une séparation des responsabilités et facilite l'évolution de chaque composant.
 
 Les trois environnements applicatifs sont strictement isolés via des namespaces Kubernetes. L'environnement de test (`addressbook-test`) héberge une seule réplica de l'application avec des ressources minimales, permettant d'exécuter rapidement les tests d'intégration après chaque commit. L'environnement de preprod (`addressbook-preprod`) simule la production avec deux réplicas et constitue le terrain de validation avant promotion. C'est également dans cet environnement que s'exécutent les expériences de chaos engineering. L'environnement de production (`addressbook-prod`) dispose de trois réplicas avec un Horizontal Pod Autoscaler (HPA) configuré pour absorber les variations de charge.
 
 ### 2.2 Justification des choix technologiques
 
-Le choix de Terraform comme outil de provisioning s'explique par plusieurs facteurs. Son approche déclarative permet de versionner l'infrastructure comme du code et de l'intégrer aux workflows Git. Les outputs générés automatiquement (adresses IP, identifiants) sont directement exploitables par Ansible, créant ainsi une chaîne d'automatisation fluide. L'utilisation du provider Proxmox offre une intégration native avec la plateforme de virtualisation existante. Enfin, le fichier d'état (.tfstate) garantit l'idempotence des opérations et facilite la détection des dérives de configuration.
+Le choix de Terraform comme outil de provisioning s'explique par plusieurs facteurs. Son approche déclarative permet de versionner l'infrastructure comme du code et de l'intégrer aux workflows Git. Les outputs générés automatiquement (adresses IP, identifiants) sont directement exploitables par Ansible, créant ainsi une chaîne d'automatisation fluide. L'utilisation du provider Proxmox offre une intégration avec la plateforme de virtualisation existante. Enfin, le fichier d'état (.tfstate) garantit l'idempotence des opérations et facilite la détection des dérives de configuration.
 
-Ansible a été retenu pour la phase de configuration post-provisioning grâce à sa philosophie agentless qui évite d'installer des démons sur les nœuds cibles. Ses playbooks en YAML restent lisibles et maintenables, même pour des scénarios complexes. L'architecture en rôles réutilisables favorise la modularité et permet de composer facilement différentes configurations. Le mécanisme de vault intégré sécurise le stockage des secrets sensibles (mots de passe, tokens API). De plus, l'écosystème riche de modules Ansible couvre l'essentiel des besoins d'administration système et Kubernetes.
+Ansible a été retenu pour la phase de configuration post-provisioning grâce à sa philosophie agentless qui évite d'installer des démons sur les nœuds cibles. Ses playbooks en YAML restent lisibles et maintenables. L'architecture en rôles réutilisables favorise la modularité et permet de composer facilement différentes configurations. Le mécanisme de vault intégré sécurise le stockage des secrets sensibles (mots de passe, tokens API). De plus, l'écosystème riche de modules Ansible couvre l'essentiel des besoins d'administration système et Kubernetes.
 
-K3s s'est imposé comme distribution Kubernetes de choix pour ce projet pédagogique. Sa légèreté (binaire unique de moins de 100 Mo) et sa simplicité d'installation permettent un déploiement rapide sur des VMs aux ressources limitées. Malgré sa taille réduite, K3s reste conforme aux standards Kubernetes et supporte l'ensemble des manifests classiques. L'intégration native de Traefik comme ingress controller et de ServiceLB pour l'exposition des services réduit significativement le temps de mise en route. Ces caractéristiques en font une solution idéale pour les environnements de développement et les clusters edge.
+K3s s'est imposé comme distribution Kubernetes de choix pour ce projet. Sa légèreté (binaire unique de moins de 100 Mo) et sa simplicité d'installation permettent un déploiement rapide sur des VMs aux ressources limitées. Malgré sa taille réduite, K3s reste un standard Kubernetes et supporte l'ensemble des manifests classiques. L'intégration native de Traefik comme ingress controller et de ServiceLB pour l'exposition des services réduit significativement le temps de mise en route. Ces caractéristiques en font une solution idéale pour les environnements de développement et les clusters léger.
 
-GitLab a été préféré à d'autres solutions CI/CD pour plusieurs raisons stratégiques. Son déploiement auto-hébergé garantit un contrôle total sur les données et les pipelines, aspect crucial dans un contexte d'apprentissage. Le registry Docker intégré évite de dépendre de services externes et simplifie la gestion des images. Les runners Kubernetes permettent d'exécuter les jobs directement dans le cluster, optimisant ainsi l'utilisation des ressources. L'interface complète offre à la fois la gestion de code source, le suivi des issues, et l'orchestration CI/CD dans un outil unique.
+GitLab a été préféré à d'autres solutions CI/CD pour plusieurs raisons. Son déploiement auto-hébergé garantit un contrôle total sur les données et les pipelines, aspect crucial dans un contexte d'apprentissage. Le registry Docker intégré évite de dépendre de services externes et simplifie la gestion des images. Les runners Kubernetes permettent d'exécuter les jobs directement dans le cluster, optimisant ainsi l'utilisation des ressources. L'interface complète offre à la fois la gestion de code source, le suivi des issues, et l'orchestration CI/CD dans un outil unique.
 
 ---
 
@@ -56,7 +56,7 @@ GitLab a été préféré à d'autres solutions CI/CD pour plusieurs raisons str
 
 ### 3.1 Provisioning avec Terraform
 
-L'architecture Terraform du projet se structure autour de plusieurs fichiers répondant chacun à un objectif précis. Le fichier `main.tf` déclare les ressources Proxmox à créer, notamment les quatre machines virtuelles constituant le cluster. Chaque VM est clonée depuis un template Debian 12 préconfiguré avec les outils de base. Le fichier `variables.tf` définit les paramètres configurables comme l'URL de l'API Proxmox, les credentials, les tailles de disque et les allocations mémoire. Le fichier `outputs.tf` expose les adresses IP des VMs créées, permettant ainsi la génération automatique d'un inventaire Ansible. Enfin, le fichier `terraform.tfvars` contient les valeurs concrètes des variables et est exclu du versionning Git pour des raisons de sécurité.
+L'architecture Terraform du projet se structure autour de plusieurs fichiers répondant chacun à un objectif précis. Le fichier `main.tf` déclare les ressources Proxmox à créer, notamment les quatre machines virtuelles et le cluster. Chaque VM est clonée depuis un template Debian 12 préconfiguré avec les outils de base. Le fichier `variables.tf` définit les paramètres configurables comme l'URL de l'API Proxmox, les credentials, les tailles de disque et les allocations mémoire. Le fichier `outputs.tf` expose les adresses IP des VMs créées, permettant ainsi la génération automatique d'un inventaire Ansible. Enfin, le fichier `terraform.tfvars` contient les valeurs des variables et est exclu du versionning Git pour des raisons de sécurité.
 
 La création d'une VM suit un pattern reproductible. Chaque ressource `proxmox_vm_qemu` spécifie le nœud Proxmox cible, le template source, et les caractéristiques matérielles (CPU, RAM, disque). La configuration réseau attache la VM au bridge `vmbr0` avec une IP statique. Un bloc cloud-init injecte les clés SSH publiques pour permettre à Ansible de se connecter sans mot de passe. Cette approche garantit que toutes les VMs sont créées de manière identique, éliminant les différences de configuration manuelle.
 
@@ -72,15 +72,15 @@ resource "proxmox_vm_qemu" "k3s-master" {
 }
 ```
 
-L'exécution de Terraform se déroule en trois phases. La commande `terraform init` initialise le répertoire de travail en téléchargeant les providers nécessaires. La commande `terraform plan` calcule les changements à appliquer et présente un plan détaillé des ressources qui seront créées, modifiées ou détruites. Cette étape permet de valider la configuration avant toute modification réelle. Enfin, `terraform apply` exécute le plan et provisionne effectivement les ressources sur Proxmox. Les outputs générés sont ensuite utilisés par un script Python pour créer automatiquement le fichier `inventory.ini` d'Ansible.
+L'exécution de Terraform se déroule en trois phases. La commande `terraform init` initialise le répertoire de travail en téléchargeant les providers nécessaires. La commande `terraform plan` calcule les changements à appliquer et présente un plan des ressources qui seront créées, modifiées ou détruites. Cette étape permet de valider la configuration avant toute modification réelle. Enfin, `terraform apply` exécute le plan et provisionne les ressources sur Proxmox. Les outputs générés sont ensuite utilisés par un script Python pour créer automatiquement le fichier `inventory.ini` d'Ansible.
 
-![image-20260216102322969](/home/id00l/Seafile/Nextcloud/BUT3/SAE6/DOCUMENTATIONS/DOCUMENTS/assets/image-20260216102322969.png)
+![image-20260216173726357](assets/image-20260216173726357.png)
 
 ### 3.2 Configuration avec Ansible
 
-La structure Ansible adopte une organisation modulaire favorisant la réutilisabilité. Le playbook principal `site.yml` orchestre l'application des différents rôles sur les groupes d'hôtes appropriés. Le répertoire `roles/` contient les rôles spécialisés, chacun encapsulant une responsabilité précise. Le rôle `common` installe les packages de base, configure NTP pour la synchronisation horaire, et durcit la sécurité SSH. Les rôles `k3s-master` et `k3s-worker` gèrent respectivement l'installation du serveur K3s et le join des workers au cluster. D'autres rôles déploient GitLab, configurent les runners, installent la stack de monitoring, et mettent en place Velero et cert-manager.
+La structure Ansible utilise une organisation modulaire favorisant la réutilisabilité. Le playbook principal `site.yml` orchestre l'application des différents rôles sur les groupes d'hôtes appropriés. Le répertoire `roles/` contient les rôles spécialisés, chacun encapsulant une responsabilité précise. Le rôle `common` installe les packages de base, configure NTP pour la synchronisation horaire, et durcit la sécurité SSH. Les rôles `k3s-master` et `k3s-worker` gèrent respectivement l'installation du serveur K3s et le join des workers au cluster. D'autres rôles déploient GitLab, configurent les runners, installent la stack de monitoring, et mettent en place Velero et cert-manager.
 
-Le playbook principal s'exécute de manière séquentielle en ciblant d'abord le master puis les workers. Sur le master, après l'installation de K3s, le rôle récupère le token de join nécessaire aux workers et le kubeconfig pour l'administration. Ces informations sont ensuite utilisées lors de la configuration des workers. Cette approche en deux temps garantit que le cluster est initialisé avant que les workers ne tentent de s'y connecter. Les rôles de monitoring et de backup sont appliqués en dernier pour s'assurer que le cluster est pleinement opérationnel.
+Le playbook principal s'exécute de manière séquentielle en ciblant d'abord le master puis les workers. Sur le master, après l'installation de K3s, le rôle récupère le token de join nécessaire aux workers et le kubeconfig pour l'administration. Ces informations sont ensuite utilisées lors de la configuration des workers. Cette approche en deux temps garantit que le cluster est initialisé avant que les workers ne tentent de s'y connecter. Les rôles de monitoring et de backup sont appliqués en dernier pour s'assurer que le cluster est opérationnel.
 
 ```yaml
 - name: Configure K3s cluster
@@ -99,9 +99,9 @@ Le playbook principal s'exécute de manière séquentielle en ciblant d'abord le
     - k3s-worker
 ```
 
-La gestion des secrets repose sur Ansible Vault, un mécanisme de chiffrement intégré. Le fichier `group_vars/secrets.yml` stocke les informations sensibles (tokens API, mots de passe, certificats) sous forme chiffrée. L'exécution des playbooks nécessite de fournir le mot de passe vault via l'option `--ask-vault-pass`. Cette approche permet de versionner les secrets de manière sécurisée tout en maintenant la traçabilité des changements. En production, il serait recommandé de migrer vers une solution plus robuste comme HashiCorp Vault pour la gestion centralisée des secrets avec rotation automatique.
+La gestion des secrets repose sur Ansible Vault, un mécanisme de chiffrement intégré sur les fichiers de variables Ansible souhaités. Le fichier `group_vars/secrets.yml` stocke les informations sensibles (tokens API, mots de passe, certificats) sous forme chiffrée. L'exécution des playbooks nécessite de fournir le mot de passe vault via l'option `--ask-vault-pass`. Cette approche permet de versionner les secrets de manière sécurisée tout en maintenant la traçabilité des changements. En production, il serait recommandé de migrer vers une solution plus robuste comme HashiCorp Vault pour la gestion centralisée des secrets avec rotation automatique.
 
-**![image-20260216102348895](/home/id00l/Seafile/Nextcloud/BUT3/SAE6/DOCUMENTATIONS/DOCUMENTS/assets/image-20260216102348895.png)**
+**![image-20260216102348895](assets/image-20260216102348895.png)**
 
 ---
 
@@ -109,9 +109,9 @@ La gestion des secrets repose sur Ansible Vault, un mécanisme de chiffrement in
 
 ### 4.1 Architecture du pipeline GitLab
 
-Le pipeline CI/CD GitLab s'articule autour de neuf stages exécutés séquentiellement. Le stage `build` compile l'image Docker de l'application en la taguant avec le SHA du commit pour assurer la traçabilité. Le stage `lint` valide la syntaxe des manifests Kubernetes avec kube-linter et évalue leur qualité avec kube-score. Le stage `test` exécute les tests unitaires et d'intégration avec pytest, mesurant également la couverture de code. Le stage `security` scanne l'image Docker avec Trivy pour détecter les vulnérabilités connues (CVE). Les stages de déploiement (`deploy-test`, `deploy-preprod`, `deploy-prod`) appliquent les manifests Kubernetes sur les environnements respectifs. Un stage `chaos` injecte des pannes en preprod pour valider la résilience. Enfin, le stage `notify` envoie des notifications Discord résumant les résultats du pipeline.
+Le pipeline CI/CD GitLab s'articule autour de stages exécutés séquentiellement. Le stage `build` compile l'image Docker de l'application en la taguant avec le SHA du commit pour assurer la traçabilité. Le stage `lint` valide la syntaxe des manifests Kubernetes avec kube-linter et évalue leur qualité avec kube-score. Le stage `test` exécute les tests unitaires et d'intégration avec pytest, mesurant également la couverture de code. Le stage `security` scanne l'image Docker avec Trivy pour détecter les vulnérabilités connues (CVE). Les stages de déploiement (`deploy-test`, `deploy-preprod`, `deploy-prod`) appliquent les manifests Kubernetes sur les environnements respectifs. Un stage `chaos` injecte des pannes en preprod pour valider la résilience. Enfin, le stage `notify` envoie des notifications Discord résumant les résultats du pipeline.
 
-Les déploiements suivent une stratégie de promotion progressive. Le déploiement en test est automatique à chaque push sur la branche main, permettant une validation rapide des changements. Le déploiement en preprod requiert une action manuelle (`when: manual`) pour éviter les promotions accidentelles. Cette étape donne l'opportunité de valider manuellement l'application en test avant de poursuivre. Le déploiement en production impose des contraintes encore plus strictes avec plusieurs approbateurs requis. Cette approche multi-niveau équilibre vélocité et contrôle, permettant d'itérer rapidement en test tout en protégeant la production.
+Les déploiements suivent une stratégie de promotion progressive. Le déploiement en test est automatique à chaque push sur la branche main, permettant une validation rapide des changements. Le déploiement en preprod requiert une action manuelle (`when: manual`) pour éviter les promotions accidentelles du code. Cette étape donne l'opportunité de valider manuellement l'application en test avant de poursuivre. Le déploiement en production impose des contraintes encore plus strictes avec plusieurs approbateurs requis. Cette approche multi-niveau équilibre le contrôle et le deploiement cela permet d'itérer rapidement en test tout en protégeant la production.
 
 ```yaml
 stages:
@@ -128,7 +128,7 @@ stages:
 
 ### 4.2 Jobs critiques du pipeline
 
-Le job de build construit l'image Docker de l'application en utilisant le Dockerfile présent à la racine du repository. L'image est taguée avec le SHA du commit pour garantir l'immutabilité et faciliter le rollback en cas de problème. Elle est ensuite poussée vers le registry GitLab intégré, évitant toute dépendance à des services externes. Le job ne s'exécute que sur la branche main pour éviter de polluer le registry avec des images de branches de travail éphémères.
+Le job de build construit l'image Docker de l'application en utilisant le Dockerfile présent à la racine du repository. L'image est taguée avec le SHA du commit pour garantir l'immutabilité et faciliter le rollback en cas de problème sur une version précedante. Elle est ensuite poussée vers le registry GitLab, évitant toute dépendance à des services externes. Le job ne s'exécute que sur la branche main pour éviter de polluer le registry avec des images de branches de travail éphémères.
 
 ```yaml
 build:
@@ -161,7 +161,7 @@ deploy-prod:
     - kubectl rollout status deployment/addressbook -n addressbook-prod
 ```
 
-**![image-20260216120250375](/home/id00l/Seafile/Nextcloud/BUT3/SAE6/DOCUMENTATIONS/DOCUMENTS/assets/image-20260216120250375.png)**
+**![image-20260216120250375](assets/image-20260216120250375.png)**
 
 ---
 
@@ -169,7 +169,7 @@ deploy-prod:
 
 ### 5.1 Structure des manifests applicatifs
 
-Les manifests Kubernetes sont organisés par environnement dans le répertoire `k8s-environments/`. Chaque sous-répertoire (test, preprod, prod) contient l'ensemble des ressources nécessaires au déploiement de l'application dans l'environnement correspondant. Cette approche permet de paramétrer finement chaque environnement tout en maintenant une structure cohérente. Un fichier `namespace.yaml` crée le namespace dédié. Le `deployment.yaml` décrit les pods à créer avec leurs spécifications de ressources, health checks et stratégie de mise à jour. Le `service.yaml` expose l'application en interne au cluster. Enfin, l'`ingress.yaml` configure le routage HTTP/HTTPS depuis l'extérieur vers le service.
+Les manifests Kubernetes sont organisés par environnement dans le répertoire `k8s-environments/`. Chaque sous-répertoire (test, preprod, prod) contient l'ensemble des ressources nécessaires au déploiement de l'application dans l'environnement correspondant. Cette approche permet de paramétrer chaque environnement tout en maintenant une structure cohérente. Un fichier `namespace.yaml` crée le namespace dédié. Le `deployment.yaml` décrit les pods à créer avec leurs spécifications de ressources, health checks et stratégie de mise à jour. Le `service.yaml` expose l'application en interne au cluster. Enfin, l'`ingress.yaml` configure le routage HTTP/HTTPS depuis l'extérieur vers le service.
 
 Le Deployment en preprod illustre les bonnes pratiques Kubernetes. Il définit deux réplicas pour assurer la haute disponibilité, chaque pod tolérant la panne de l'autre. Les ressources requests indiquent à Kubernetes les besoins minimaux (100m CPU, 128Mi mémoire) pour le scheduling, tandis que les limits protègent le cluster contre les fuites mémoire (500m CPU, 512Mi mémoire). Les probes de liveness et readiness vérifient respectivement que le conteneur n'est pas bloqué et qu'il peut accepter du trafic. Ces health checks permettent à Kubernetes de redémarrer automatiquement les pods défaillants et de retirer temporairement les pods non ready du load balancing.
 
@@ -226,9 +226,9 @@ spec:
             port: { number: 8080 }
 ```
 
-La gestion des certificats TLS repose entièrement sur cert-manager, un opérateur Kubernetes spécialisé. Un ClusterIssuer de type ACME est configuré pour interagir avec Let's Encrypt. Lors de la création d'un Ingress avec l'annotation appropriée, cert-manager détecte automatiquement la demande de certificat. Il exécute le challenge HTTP-01 en créant temporairement une route spéciale que Let's Encrypt interroge pour valider la possession du domaine. Une fois le challenge réussi, cert-manager récupère le certificat signé et le stocke dans un secret Kubernetes. Traefik, l'ingress controller de K3s, lit ce secret et termine le TLS pour les connexions entrantes. Cette automatisation élimine complètement les interventions manuelles de gestion de certificats.
+La gestion des certificats TLS repose sur cert-manager, un opérateur Kubernetes pour le delivrage de certificat. Lors de la création d'un Ingress avec l'annotation appropriée, cert-manager détecte automatiquement la demande de certificat. Cette automatisation élimine complètement les interventions manuelles de gestion de certificats.
 
-![image-20260216102614764](/home/id00l/Seafile/Nextcloud/BUT3/SAE6/DOCUMENTATIONS/DOCUMENTS/assets/image-20260216102614764.png)
+![image-20260216173558170](assets/image-20260216173558170.png)
 
 ---
 
@@ -238,43 +238,19 @@ La gestion des certificats TLS repose entièrement sur cert-manager, un opérate
 
 La stack de monitoring déployée fournit une visibilité complète sur l'état du cluster et des applications. Prometheus collecte les métriques depuis plusieurs sources. Les node-exporters, déployés en DaemonSet sur chaque nœud, exposent les métriques système (CPU, mémoire, disque, réseau). Kube-state-metrics fournit des métriques sur les objets Kubernetes eux-mêmes (nombre de pods, statuts des déploiements, utilisation des PersistentVolumeClaims). L'application elle-même expose ses propres métriques métier via un endpoint /metrics. Prometheus scrape tous ces endpoints toutes les 15 secondes et stocke les time-series dans sa base de données interne avec une rétention de 30 jours.
 
-Grafana se connecte à Prometheus comme datasource pour visualiser les métriques collectées. Plusieurs dashboards préconçus ont été importés et personnalisés. Le dashboard "Cluster Overview" affiche l'utilisation globale des ressources par nœud, le nombre de pods par namespace, et l'état de santé général. Le dashboard "Application Metrics" se concentre sur les performances applicatives avec la latence des requêtes, le taux d'erreur HTTP, et le throughput. Un dashboard dédié au CI/CD trace la durée des pipelines GitLab et leur taux de succès. Ces visualisations permettent d'identifier rapidement les anomalies et de diagnostiquer les problèmes de performance.
+Grafana se connecte à Prometheus comme datasource pour visualiser les métriques. Plusieurs dashboards préconçus ont été importés et personnalisés. Le dashboard "Cluster Overview" affiche l'utilisation globale des ressources par nœud, le nombre de pods par namespace, et l'état de santé général de l’infrastructure.
 
-Loki complète Prometheus en gérant les logs. Contrairement aux solutions traditionnelles qui indexent le contenu complet des logs, Loki indexe uniquement les labels (namespace, pod, conteneur) et stocke les logs bruts compressés. Cette approche réduit considérablement les besoins en stockage tout en permettant des requêtes efficaces. Les logs sont collectés par Promtail déployé en DaemonSet, puis envoyés à Loki qui les agrège. Grafana peut ensuite afficher les logs en parallèle des métriques, facilitant la corrélation entre un spike de latence et les erreurs présentes dans les logs à ce moment précis.
+Loki complète Prometheus en gérant les logs. Contrairement aux solutions traditionnelles qui indexent le contenu complet des logs, Loki indexe uniquement les labels (namespace, pod, conteneur) et stocke les logs bruts. Cette approche réduit considérablement les besoins en stockage tout en permettant des requêtes efficaces. Les logs sont collectés par Promtail déployé en DaemonSet (sonde sur les noeuds du cluster), puis envoyés à Loki qui les agrège et envoi à Prometheus. Grafana peut ensuite afficher les logs en parallèle des métriques, facilitant la corrélation entre un spike de latence et les erreurs présentes dans les logs à ce moment précis.
 
 | Service            | Fonction           | Port | Rétention |
 | ------------------ | ------------------ | ---- | --------- |
 | Prometheus         | Collecte métriques | 9090 | 30 jours  |
 | Grafana            | Dashboards         | 3000 | -         |
-| Alertmanager       | Routage alertes    | 9093 | -         |
 | Loki               | Agrégation logs    | 3100 | 15 jours  |
 | node-exporter      | Métriques nodes    | 9100 | -         |
 | kube-state-metrics | Métriques K8s      | 8080 | -         |
 
-### 6.2 Alerting et notifications
-
-Alertmanager traite les alertes générées par Prometheus selon des règles configurées. Plusieurs alertes critiques ont été définies. L'alerte `HighErrorRate` se déclenche si le taux de requêtes en erreur 5xx dépasse 5% sur une fenêtre glissante de 5 minutes. L'alerte `PodCrashLooping` détecte les pods qui redémarrent de manière répétée, signe d'un problème applicatif. D'autres alertes surveillent l'utilisation excessive de ressources, les PersistentVolumeClaims presque pleins, ou l'indisponibilité prolongée de services critiques.
-
-```yaml
-groups:
-- name: app-alerts
-  rules:
-  - alert: HighErrorRate
-    expr: rate(http_requests_total{status=~"5.."}[5m]) > 0.05
-    for: 5m
-    annotations:
-      summary: "Taux d'erreur élevé ({{ $value }}%)"
-  
-  - alert: PodCrashLooping
-    expr: kube_pod_container_status_restarts_total > 3
-    for: 10m
-```
-
-Alertmanager route les alertes selon leur sévérité et leur origine. Les alertes critiques sont envoyées immédiatement vers un webhook Discord, notifiant l'équipe en temps réel. Les alertes warning sont groupées et envoyées toutes les heures pour éviter la fatigue d'alerte. Chaque notification Discord inclut le nom de l'alerte, sa description, les labels associés (namespace, pod), et un lien direct vers le dashboard Grafana concerné. Cette intégration permet de passer rapidement de la notification à l'investigation détaillée.
-
-![image-20260216102823175](/home/id00l/Seafile/Nextcloud/BUT3/SAE6/DOCUMENTATIONS/DOCUMENTS/assets/image-20260216102823175.png)
-
-**[Image : Alerte Discord]**
+![image-20260216102823175](assets/image-20260216102823175.png)
 
 ---
 
@@ -325,7 +301,7 @@ kubectl get pods -n addressbook-preprod
 
 Ces tests de restauration ont permis de mesurer deux indicateurs clés de la stratégie de backup. Le Recovery Time Objective (RTO), c'est-à-dire le temps nécessaire pour restaurer le service, est inférieur à deux minutes. Le Recovery Point Objective (RPO), soit la quantité maximale de données perdues, est de 24 heures correspondant à la fréquence des backups quotidiens. Ces valeurs sont acceptables pour un environnement pédagogique, mais en production il serait recommandé d'augmenter la fréquence des backups pour réduire le RPO.
 
-![image-20260216103147484](/home/id00l/Seafile/Nextcloud/BUT3/SAE6/DOCUMENTATIONS/DOCUMENTS/assets/image-20260216103147484.png)
+![image-20260216103147484](assets/image-20260216103147484.png)
 
 ---
 
@@ -333,7 +309,7 @@ Ces tests de restauration ont permis de mesurer deux indicateurs clés de la str
 
 ### 8.1 Implémentation avec Chaos Mesh
 
-Chaos Mesh a été déployé pour simuler des pannes et valider la résilience du système. Cet opérateur Kubernetes permet de définir des expériences de chaos via des Custom Resource Definitions (CRD). Plusieurs types de chaos sont disponibles : PodChaos pour tuer ou suspendre des pods, NetworkChaos pour injecter des latences ou des pertes de paquets, StressChaos pour saturer CPU ou mémoire. Les expériences sont décrites sous forme de manifests YAML versionnés avec le reste du code, permettant de rejouer les scénarios de manière reproductible.
+Chaos Mesh a été déployé pour simuler des pannes et valider la résilience du système. Cet opérateur Kubernetes permet de définir des expériences de chaos via des Custom Resource Definitions (CRD). Plusieurs types de chaos sont disponibles : PodChaos pour tuer ou suspendre des pods, NetworkChaos pour injecter des latences ou des pertes de paquets, StressChaos pour saturer CPU ou mémoire. Les expériences sont décrites dans les manifests YAML avec le reste du code, permettant de rejouer les scénarios de manière reproductible.
 
 L'expérience de pod-kill cible aléatoirement un pod de l'application en preprod toutes les 10 minutes. Le mode `one` indique qu'un seul pod doit être affecté à chaque itération. Le selector spécifie le namespace et les labels pour cibler précisément les pods de l'application. Cette expérience simule des pannes brutales de pods, situation courante en production causée par des problèmes matériels, des évictions mémoire, ou des bugs applicatifs.
 
@@ -353,7 +329,7 @@ spec:
     cron: "@every 10m"
 ```
 
-L'expérience de network-delay injecte une latence artificielle de 500ms avec une variation aléatoire (jitter) de 100ms sur les communications réseau d'un pod. Cette simulation reproduit des conditions réseau dégradées, typiques des environnements cloud où la latence peut varier significativement. L'objectif est de vérifier que l'application gère gracieusement les timeouts et que les mécanismes de retry fonctionnent correctement.
+L'expérience de network-delay injecte une latence artificielle de 500ms avec une variation aléatoire de 100ms sur les communications réseau d'un pod. Cette simulation reproduit des conditions réseau dégradées, typiques des environnements cloud où la latence peut varier significativement. L'objectif est de vérifier que l'application gère les timeouts et que les mécanismes de retry fonctionnent correctement.
 
 ```yaml
 apiVersion: chaos-mesh.org/v1alpha1
@@ -370,9 +346,9 @@ spec:
 
 ### 8.2 Résultats et observations
 
-Les expériences de chaos ont produit des résultats encourageants démontrant la résilience du système. Lors des tests de pod-kill, la disponibilité de l'application a été maintenue grâce aux réplicas supplémentaires. Au moment où un pod est tué, le trafic est immédiatement routé vers les pods restants. Kubernetes détecte l'écart entre l'état souhaité (2 réplicas) et l'état réel (1 replica) et crée automatiquement un nouveau pod. En moins de 10 secondes, le pod de remplacement est schedulé, démarré, et déclaré ready. Pendant toute cette séquence, aucune requête n'échoue du point de vue des clients.
+Les expériences de chaos ont produit des résultats correct démontrant l’efficacité du cluster. Lors des tests de pod-kill, la disponibilité de l'application a été maintenue grâce aux réplicas supplémentaires. Au moment où un pod est tué, le trafic est immédiatement routé vers les pods restants. Kubernetes détecte l'écart entre l'état souhaité (2 réplicas) et l'état réel (1 replica) et crée automatiquement un nouveau pod. En moins de 10 secondes, le pod de remplacement est schedulé, démarré, et déclaré ready. Pendant toute cette séquence, aucune requête n'échoue du point de vue des clients.
 
-Les tests de network-delay ont révélé une dégradation contrôlée des performances. La latence moyenne des requêtes passe de 50ms à 450ms pendant l'injection de chaos, soit une augmentation de 400%. Cette dégradation reste acceptable et n'entraîne pas de timeout au niveau des clients configurés avec un délai de 30 secondes. L'Horizontal Pod Autoscaler (HPA) ne réagit pas car l'augmentation de latence n'impacte pas significativement l'utilisation CPU. Cette observation suggère qu'en production, il serait judicieux de configurer le HPA également sur des métriques applicatives comme la latence pour anticiper les problèmes de performance.
+Les tests de network-delay ont révélé une dégradation contrôlée des performances. La latence moyenne des requêtes passe de 50ms à 450ms pendant l'injection de chaos, soit une augmentation de 400%. Cet état reste acceptable et n'entraîne pas de timeout au niveau des clients configurés avec un délai de 30 secondes. L'Horizontal Pod Autoscaler (HPA) ne réagit pas car l'augmentation de latence n'impacte pas l'utilisation CPU.
 
 Les tests de stress CPU ont validé le comportement du HPA. Lorsque l'utilisation CPU dépasse 80% du limit, le HPA déclenche automatiquement le scaling horizontal et ajoute un pod supplémentaire. Ce nouveau pod devient ready en environ 30 secondes et commence à recevoir du trafic, répartissant la charge et ramenant l'utilisation CPU à un niveau normal. Cette capacité d'auto-scaling démontre que le système peut absorber des pics de charge sans intervention humaine.
 
@@ -382,8 +358,7 @@ Les tests de stress CPU ont validé le comportement du HPA. Lorsque l'utilisatio
 | Network delay 500ms | Latence +400%             | Instantané         | LB répartition |
 | CPU stress 80%      | Scaling HPA +1 pod        | 30s                | HPA            |
 
-**[Image : Grafana - spike latence pendant chaos]**  
-**[Image : HPA scaling automatique]**
+![image-20260216161845910](assets/image-20260216161845910.png)
 
 ---
 
@@ -391,17 +366,9 @@ Les tests de stress CPU ont validé le comportement du HPA. Lorsque l'utilisatio
 
 ### 9.1 Mesures de sécurité implémentées
 
-La sécurité a été prise en compte à plusieurs niveaux de la stack. Au niveau infrastructure, tous les secrets sensibles (tokens API, mots de passe, clés privées) sont chiffrés avec Ansible Vault avant d'être versionnés dans Git. Cert-manager automatise la gestion des certificats TLS en obtenant des certificats signés auprès de Let's Encrypt. Tous les ingress sont configurés pour forcer le HTTPS, interdisant les connexions non chiffrées. Le RBAC Kubernetes est activé avec des ServiceAccounts dédiés pour chaque composant, appliquant le principe du moindre privilège. Les NetworkPolicies isolent les namespaces entre eux, empêchant les communications non autorisées.
+La sécurité a été prise en compte à plusieurs niveaux de la stack. Au niveau infrastructure, tous les secrets sensibles (tokens API, mots de passe, clés privées) sont chiffrés avec Ansible Vault avant d'être versionnés dans Git. Cert-manager automatise la gestion des certificats TLS en obtenant des certificats signés auprès de Let's Encrypt. Tous les ingress sont configurés pour forcer le HTTPS sauf Gitlab, interdisant les connexions non chiffrées. Le RBAC Kubernetes est activé avec des ServiceAccounts dédiés pour chaque composant, appliquant le principe du moindre privilège.
 
-Au niveau CI/CD, les credentials GitLab sont stockés comme variables protégées, accessibles uniquement aux pipelines sur la branche main. Les runners sont déployés dans un namespace isolé avec des droits restreints. Chaque image Docker est scannée avec Trivy pour détecter les vulnérabilités connues (CVE). Le pipeline échoue si des vulnérabilités critiques ou high sont détectées, empêchant le déploiement d'images compromises. Le registry Docker est privé et nécessite une authentification pour pull ou push.
-
-Au niveau applicatif, les deployments définissent des ressources limits pour prévenir les attaques par déni de service qui tenteraient de saturer les ressources du cluster. Les health checks (liveness et readiness probes) permettent à Kubernetes de redémarrer automatiquement les conteneurs en état dégradé. La politique `ImagePullPolicy: Always` force le pull systématique des images depuis le registry, garantissant que les derniers patchs de sécurité sont toujours déployés.
-
-### 9.2 Axes d'amélioration de la sécurité
-
-Plusieurs améliorations de sécurité ont été identifiées pour un passage en production. La migration vers HashiCorp Vault permettrait une gestion centralisée des secrets avec rotation automatique, audit trail, et injection dynamique dans les pods. Le backend Terraform devrait être déplacé vers un stockage distant (S3 ou Terraform Cloud) avec verrouillage d'état pour éviter les modifications concurrentes et expositions accidentelles du fichier d'état. Les Pod Security Standards (PSS) devraient être activés au niveau des namespaces pour imposer des contraintes de sécurité strictes (interdiction de privilèges root, SELinux, seccomp).
-
----
+Au niveau applicatif, les deployments définissent des ressources limits pour prévenir les attaques par déni de service qui tenteraient de saturer les ressources du cluster. Les health checks permettent à Kubernetes de redémarrer automatiquement les conteneurs en état dégradé. La politique `ImagePullPolicy: Always` force le pull des images depuis le registry, garantissant que les derniers patchs de sécurité sont toujours déployés.
 
 ## 10. Tests et Qualité
 
@@ -450,7 +417,7 @@ Le sprint 2, également de deux semaines, a permis de mettre en place l'écosyst
 
 Le sprint 3, plus court (une semaine), a intégré la stack de monitoring. Prometheus, Grafana, Loki et Alertmanager ont été déployés via des rôles Ansible. Les exporters ont été configurés pour collecter les métriques système et applicatives. Plusieurs dashboards Grafana ont été importés et personnalisés. Des règles d'alerting ont été définies avec notification Discord. À la fin de ce sprint, une visibilité complète sur la santé de la plateforme était disponible.
 
-Le sprint 4, également d'une semaine, a finalisé le projet avec Velero et Chaos Mesh. Les sauvegardes quotidiennes ont été configurées et testées avec succès. Plusieurs expériences de chaos engineering ont été définies et exécutées, validant la résilience du système. La documentation technique a été rédigée, incluant les runbooks d'exploitation et ce rapport final.
+Le sprint 4, également d'une semaine, a finalisé le projet avec Velero et Chaos Mesh. Les sauvegardes quotidiennes ont été configurées et testées avec succès. Plusieurs expériences de chaos engineering ont été et exécutées, validant la résilience du système.
 
 | Sprint   | Durée      | Objectifs                                  | Status  |
 | -------- | ---------- | ------------------------------------------ | ------- |
@@ -459,11 +426,13 @@ Le sprint 4, également d'une semaine, a finalisé le projet avec Velero et Chao
 | Sprint 3 | 1 semaine  | Monitoring (Prometheus/Grafana) + Alerting | Terminé |
 | Sprint 4 | 1 semaine  | Velero + Chaos Mesh + Documentation        | Terminé |
 
+Pour rappel, voir le diagramme de Gantt. 
+
 ### 11.2 Métriques de développement
 
-L'activité de développement a été soutenue tout au long du projet. Une version GitHub publique du repository a été créée pour partager le code et démontrer l'activité de développement. Les métriques Git montrent des commits répartis sur les trois semaines du projet. Le rythme de commit a été particulièrement élevé durant les sprints 1 et 2, phases d'implémentation intensive. Les sprints 3 et 4 ont généré moins de commits mais de plus grande envergure, correspondant à l'intégration de composants complexes comme la stack de monitoring.
+L'activité de développement a été loggé tout au long du projet. Une version GitHub publique du repository a été créée pour partager le code et démontrer l'activité de développement. Les métriques Git montrent des commits répartis sur les 2 semaines du projet. Le rythme de commit a été particulièrement élevé durant les sprints 1 et 2, phases d'implémentation intensive. Les sprints 3 et 4 ont généré moins de commits mais de plus grande envergure, correspondant à l'intégration de composants complexes comme la stack de monitoring.
 
-![image-20260216120032614](/home/id00l/Seafile/Nextcloud/BUT3/SAE6/DOCUMENTATIONS/DOCUMENTS/assets/image-20260216120032614.png)
+![image-20260216173818220](/home/id00l/Seafile/Nextcloud/BUT3/SAE6/DOCUMENTATIONS/DOCUMENTS/assets/image-20260216173818220.png)
 
 ---
 
@@ -473,11 +442,11 @@ L'activité de développement a été soutenue tout au long du projet. Une versi
 
 Cette démonstration illustre le déploiement complet de la plateforme depuis un état vierge. La première étape consiste à provisionner les VMs avec Terraform. Depuis le répertoire terraform, l'exécution de `terraform apply` crée les quatre machines virtuelles sur Proxmox en environ cinq minutes. Terraform affiche en sortie les adresses IP assignées, qui sont automatiquement exportées vers un inventaire Ansible.
 
-La deuxième étape configure les VMs avec Ansible. Depuis le répertoire ansible, l'exécution de `ansible-playbook site.yml` applique tous les rôles sur les différents groupes d'hôtes. Cette opération dure environ vingt minutes. Le playbook installe K3s sur le master, joint les workers au cluster, déploie GitLab et ses runners, configure la stack de monitoring, et initialise Velero. À l'issue de cette étape, l'intégralité de la plateforme est opérationnelle.
+La deuxième étape configure les VMs avec Ansible. Depuis le répertoire ansible, l'exécution de `ansible-playbook site.yml` applique tous les rôles sur les différents groupes d'hôtes. Cette opération dure environ 20 minutes. Le playbook installe K3s sur le master, joint les workers au cluster, déploie GitLab et ses runners, configure la stack de monitoring, et initialise Velero. À l'issue de cette étape, l'intégralité de la plateforme est opérationnelle.
 
-La vérification du cluster s'effectue via kubectl. La commande `kubectl get nodes` confirme que les trois nœuds (master, worker1, worker2) sont en état Ready. L'examen des pods sur tous les namespaces révèle que les composants système (traefik, coredns, metrics-server), le monitoring (prometheus, grafana), et GitLab sont tous en running.
+La vérification du cluster s'effectue via kubectl. La commande `kubectl get nodes` confirme que les trois nœuds (master, worker1, worker2) sont en état Ready.
 
-Le déploiement de l'application s'effectue ensuite via le pipeline CI/CD. Un simple `git push origin main` déclenche le pipeline qui build l'image Docker, exécute les tests, et déploie automatiquement en test. Une fois validé en test, la promotion vers preprod peut être effectuée manuellement depuis l'interface GitLab. L'accès à l'application se fait via l'URL configurée dans l'ingress, ici `https://tornado-preprod.k3s.local`.
+Le déploiement de l'application s'effectue ensuite via le pipeline CI/CD. Un simple `git push origin main` déclenche le pipeline qui build l'image Docker, exécute les tests, et déploie automatiquement en test. Une fois validé en test, la promotion vers preprod peut être effectuée manuellement depuis l'interface GitLab. L'accès à l'application se fait via l'URL configurée dans l'ingress, ici `http://tornado-preprod.k3s.local`.
 
 ```bash
 # 1. Provisioning (5 min)
@@ -500,18 +469,17 @@ git push origin main
 curl https://tornado-preprod.k3s.local
 ```
 
-**[Image : Terraform apply output]**  
-**[Image : Application accessible]**
+![image-20260216154121161](/home/id00l/Seafile/Nextcloud/BUT3/SAE6/DOCUMENTATIONS/DOCUMENTS/assets/image-20260216154121161.png)
 
 ### 12.2 Scénario de chaos engineering
 
-Cette démonstration montre le comportement du système face à une panne de pod. Au temps T+0s, l'expérience pod-kill de Chaos Mesh s'exécute et termine brutalement l'un des deux pods de l'application en preprod. Au temps T+2s, Prometheus détecte l'indisponibilité du pod et déclenche une alerte. Alertmanager route immédiatement cette alerte vers Discord, notifiant l'équipe. Le dashboard Grafana affiche un spike sur le graphique du nombre de pods, passant de 2 à 1.
+Cette démonstration montre le comportement du système face à une panne de pod. Au temps T+0s, l'expérience pod-kill de Chaos Mesh s'exécute et termine brutalement l'un des deux pods de l'application en preprod. Au temps T+2s, Prometheus détecte l'indisponibilité du pod et déclenche une alerte.
 
 Kubernetes réagit instantanément à la perte du pod. Le ReplicaSet controller détecte l'écart entre l'état désiré (2 replicas) et l'état réel (1 replica). Au temps T+5s, un nouveau pod est créé et entre en phase Pending le temps d'être schedulé sur un nœud. Le scheduler sélectionne le worker le moins chargé et bind le pod. Le conteneur commence alors à télécharger l'image depuis le registry puis démarre. Au temps T+8s, le conteneur a démarré et la readiness probe passe. Kubernetes ajoute alors ce pod aux endpoints du service, permettant au trafic de le rejoindre.
 
-Au temps T+10s, Prometheus détecte le retour à la normale (2 pods running) et résout automatiquement l'alerte. Une notification de résolution est envoyée sur Discord. Les métriques HPA montrent que la charge CPU n'a pas augmenté significativement pendant l'incident grâce à la présence du second pod. Les logs Loki capturent toute la séquence d'événements : le signal SIGTERM reçu par le pod tué, les logs d'erreur temporaires côté application, puis les logs de démarrage du nouveau pod.
+Au temps T+10s, Prometheus détecte le retour à la normale (2 pods running) et résout automatiquement l'alerte. Une notification de résolution est envoyée sur Discord. Les métriques HPA montrent que la charge CPU n'a pas augmenté pendant l'incident grâce à la présence du second pod. Les logs Loki capturent toute la séquence d'événements : le signal SIGTERM reçu par le pod tué, les logs d'erreur temporaires côté application, puis les logs de démarrage du nouveau pod.
 
-Cette expérience démontre plusieurs capacités critiques du système. Premièrement, la haute disponibilité est maintenue pendant toute la durée de l'incident grâce aux réplicas multiples. Aucune requête client n'a échoué. Deuxièmement, le système s'auto-répare sans intervention humaine via les mécanismes natifs de Kubernetes. Troisièmement, l'observabilité permet de suivre précisément la séquence d'événements et de corréler métriques, alertes et logs. Enfin, le temps de récupération de moins de 10 secondes respecte largement les SLO typiques d'applications web.
+Cette expérience démontre plusieurs capacités du système. Premièrement, la haute disponibilité est maintenue pendant toute la durée de l'incident grâce aux réplicas multiples. Aucune requête client n'a échoué. Deuxièmement, le système s'auto-répare sans intervention humaine via les mécanismes natifs de Kubernetes. Troisièmement, l'observabilité permet de suivre précisément la séquence d'événements et de corréler métriques, alertes et logs. Enfin, le temps de récupération de moins de 10 secondes respecte largement les SLO typiques d'applications web.
 
 ```
 T+0s   : Injection pod-kill chaos
@@ -521,7 +489,7 @@ T+8s   : Pod ready, trafic routé
 T+10s  : Alerte résolue automatiquement
 ```
 
-**[Image : Pod crash + restart automatique]**
+![image-20260216161845910](/home/id00l/Seafile/Nextcloud/BUT3/SAE6/DOCUMENTATIONS/DOCUMENTS/assets/image-20260216161845910.png)
 
 ---
 
@@ -529,33 +497,25 @@ T+10s  : Alerte résolue automatiquement
 
 ### 13.1 Points forts du projet
 
-L'automatisation complète constitue la principale réussite du projet. L'intégralité de la chaîne, depuis le provisioning des VMs jusqu'au déploiement en production, s'exécute sans aucune intervention manuelle. Cette approche élimine les erreurs humaines, garantit la reproductibilité, et permet de reconstruire l'environnement en moins de 30 minutes. Le versionning Git de tous les artefacts (Terraform, Ansible, manifests Kubernetes, pipelines) assure la traçabilité complète des changements et facilite les rollbacks en cas de problème.
+L'automatisation complète constitue la réussite du projet. L'intégralité de la chaîne, depuis le provisioning des VMs jusqu'au déploiement en production, s'exécute sans aucune intervention manuelle. Cette approche élimine les erreurs humaines, garantit la reproductibilité, et permet de reconstruire l'environnement en moins de 30 minutes. Le versionning Git de tous les artefacts (Terraform, Ansible, manifests Kubernetes, pipelines) assure la traçabilité complète des changements et facilite les rollbacks en cas de problème.
 
-L'observabilité mise en place dépasse les standards minimaux. La stack Prometheus/Grafana/Loki fournit non seulement des métriques temps réel mais également un historique permettant d'analyser rétrospectivement les incidents. La corrélation entre métriques et logs dans Grafana accélère considérablement le diagnostic. L'alerting proactif via Discord permet de détecter les anomalies avant qu'elles n'impactent les utilisateurs. Les dashboards personnalisés offrent différentes vues adaptées aux profils (opérationnel, développeur, management).
+L'observabilité mise en place dépasse les standards minimaux. La stack Prometheus/Grafana/Loki fournit non seulement des métriques temps réel mais également un historique permettant d'analyser rétrospectivement les incidents. La corrélation entre métriques et logs dans Grafana accélère considérablement le diagnostic. Les dashboards personnalisés offrent différentes vues adaptées aux profils (opérationnel, développeur, management).
 
 La sécurité a été considérée dès la conception. Le chiffrement TLS généralisé protège les données en transit. L'isolation par namespaces et NetworkPolicies limite la surface d'attaque. Le scanning systématique des images Docker et le principe du moindre privilège (RBAC) réduisent le risque de compromission. Bien qu'améliorable, cette posture de sécurité est solide pour un environnement de développement et constitue une base saine pour évoluer vers la production.
 
 ### 13.2 Axes d'amélioration identifiés
 
-Plusieurs évolutions permettraient de franchir le cap vers une plateforme production-grade. L'adoption de GitOps avec ArgoCD transformerait les déploiements Kubernetes. Au lieu d'appliquer les manifests via kubectl dans le pipeline, ArgoCD surveillerait le repository Git et synchroniserait automatiquement l'état du cluster. Cette approche offre une traçabilité parfaite (tout changement passe par un commit), un rollback instantané (revert du commit), et une détection de drift (alerte si l'état réel diverge du désiré).
-
-La gestion centralisée des secrets via HashiCorp Vault améliorerait significativement la posture de sécurité. Vault permettrait de stocker tous les secrets (tokens, passwords, certificats) dans un coffre-fort chiffré avec audit trail. Les secrets seraient injectés dynamiquement dans les pods au runtime via un sidecar, évitant de les persister dans les manifests ou les variables d'environnement. La rotation automatique des secrets réduirait la fenêtre d'exposition en cas de compromission.
+Plusieurs évolutions permettraient de franchir le cap vers une plateforme production-grade. L'adoption de GitOps avec ArgoCD transformerait les déploiements Kubernetes. Au lieu d'appliquer les manifests via kubectl dans le pipeline, ArgoCD surveillerait le repository Git et synchroniserait automatiquement l'état du cluster. Cette approche offre une traçabilité parfaite (tout changement passe par un commit), un rollback instantané (revert du commit).
 
 ### 13.3 Retour d'expérience et apprentissages
 
 Plusieurs défis techniques ont marqué le projet. Le debugging du réseau Flannel (CNI de K3s) a nécessité de comprendre en profondeur le fonctionnement du networking Kubernetes. Les problèmes de routage entre pods sur différents nœuds ont été résolus en vérifiant les règles iptables et les routes, révélant un conflit avec la configuration réseau existante. Cette expérience a souligné l'importance de maîtriser les couches basses de l'infrastructure.
-
-Au-delà des aspects techniques, le projet a renforcé plusieurs convictions. Premièrement, l'architecture cloud-native nécessite une pensée systémique. Chaque composant doit être conçu en anticipant les pannes, avec des health checks, des timeouts appropriés, et une gestion gracieuse des erreurs. La conception stateless des applications facilite considérablement le scaling et la résilience. Deuxièmement, l'observabilité constitue un investissement hautement rentable. Le temps passé à configurer monitoring et logging est largement compensé par la rapidité du debugging. Enfin, l'Infrastructure as Code représente une documentation vivante et exécutable du système, bien plus fiable que des wikis ou des procédures manuelles.
 
 ---
 
 ## 14. Conclusion
 
 Les compétences acquises couvrent l'ensemble du spectre DevOps. La maîtrise de Terraform et Ansible permet de provisionner et configurer n'importe quelle infrastructure de manière reproductible. La compréhension profonde de Kubernetes facilite l'orchestration d'applications conteneurisées à l'échelle. L'expérience des pipelines GitLab se transpose aisément à d'autres plateformes CI/CD. Les connaissances en observabilité (Prometheus, Grafana, Loki) sont directement applicables dans une équipe DevOps. Enfin, la pratique du chaos engineering apprend une culture de résilience et de préparation aux pannes.
-
-Ce socle technique constitue une base solide pour évoluer vers une plateforme production. Les axes d'amélioration identifiés (GitOps, gestion centralisée des secrets, service mesh) tracent une roadmap claire. L'ajout de ces briques permettrait de franchir le fossé entre un environnement pédagogique et une plateforme enterprise-grade. Le projet démontre qu'avec les bons outils et les bonnes pratiques, le déploiement d'applications cloud-native peut être aussi fiable qu'automatisé.
-
-**[Image : Architecture finale complète]**
 
 ---
 
@@ -592,6 +552,6 @@ velero restore create --from-backup <name>
 kubectl apply -f chaos-experiments/pod-kill.yaml
 ```
 
-### Références Documentaires
+### Références
 
 Ce projet s'appuie sur les documentations officielles suivantes. Le provider Terraform Proxmox (github.com/Telmate/terraform-provider-proxmox) facilite l'automatisation du provisioning sur Proxmox VE. La documentation K3s (docs.k3s.io) explique en détail l'architecture et les particularités de cette distribution légère. La documentation GitLab CI/CD (docs.gitlab.com/ee/ci/) décrit la syntaxe des pipelines et les bonnes pratiques. Le guide Prometheus (prometheus.io/docs/practices/) énonce les patterns de monitoring recommandés. Enfin, la documentation Chaos Mesh (chaos-mesh.org/docs/) détaille les différents types d'expériences disponibles et leur configuration.

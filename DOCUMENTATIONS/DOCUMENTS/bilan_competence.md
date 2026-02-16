@@ -224,9 +224,7 @@ Lecture de documentation et ressources en anglais (K3s, GitLab CI, Prometheus/Gr
 Rédaction structurée (architecture, preuves), production de supports (schémas, dashboards), et capacité à présenter la solution et justifier les choix.
 
 ### R6.DevCloud.04 — Pilotage de solutions Cloud
-Pilotage par phases, priorisation MoSCoW, optimisation des ressources (choix K3s, dimensionnement), multi-environnements, continuité de service (rolling updates, monitoring, DR, chaos).
-
-![La méthode MoSCoW pour prioriser les tâches de vos projets](https://www.manager-go.com/assets/Uploads/Methode-Moscow.png)
+Pilotage par phases, priorisation MoSCoW, optimisation des ressources (choix K3s, dimensionnement), multi-environnements, continuité de service (rolling updates, monitoring, DR, chaos).s
 
 ---
 
