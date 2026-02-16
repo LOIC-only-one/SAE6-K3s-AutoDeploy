@@ -16,13 +16,8 @@ kubectl top pods -n addressbook-preprod  # Utilisation des pods
 ### 2. Lancement du test de charge
 ```bash
 # Utiliser hey pour générer de la charge
+sudo apt install hey
 hey -n 10000 -c 50 -q 10 http://tornado-preprod.k3s.local/addresses
-
-# Ou utiliser un script simple
-for i in {1..1000}; do
-  curl -s http://tornado-preprod.k3s.local/addresses > /dev/null &
-done
-wait
 ```
 
 ### 3. Observation en temps réel

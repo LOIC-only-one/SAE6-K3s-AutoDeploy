@@ -2,53 +2,39 @@
 
 Préparer la sécurité avant de simuler une panne sur l'application *addressbook*.
 
-### Scénario de démonstration : Suppression du namespace, sauvegarde, restauration et test
+### Scénario — créer la sauvegarde, supprimer le namespace, restaurer
 
-#### 1. État initial - Vérifier l'application
+#### 1. Créer la sauvegarde (avant suppression)
 ```bash
-kubectl get pods -n addressbook-preprod
-kubectl get svc -n addressbook-preprod
-# Tester l'accès à l'application
-curl http://tornado-preprod.k3s.local
-```
-
-#### 2. Simulation de catastrophe - Suppression complète du namespace
-```bash
-# Supprimer tout le namespace (équivalent à une perte totale)
-kubectl delete namespace addressbook-preprod
-# Vérifier la suppression
-kubectl get namespaces | grep addressbook
-```
-
-#### 3. Créer une sauvegarde d'urgence (si possible)
-```bash
-# Créer une sauvegarde du namespace avant restauration
-velero backup create emergency-backup-preprod --include-namespaces addressbook-preprod --wait
+velero backup create backup-addressbook-preprod \
+    --include-namespaces addressbook-preprod \
+    --wait
 velero backup get
+velero backup describe backup-addressbook-preprod
+# Vérifier que le backup est "Completed" avant de continuer
 ```
 
-#### 4. Restaurer depuis une sauvegarde existante
+#### 2. Simuler la catastrophe — supprimer le namespace
 ```bash
-# Restaurer le namespace depuis une sauvegarde précédente
-velero restore create restore-preprod --from-backup backup-addressbook-preprod --wait
+kubectl delete namespace addressbook-preprod
+kubectl get namespaces | grep addressbook-preprod || echo "namespace supprimé"
+kubectl get pods -n addressbook-preprod || true
+```
+
+#### 3. Restaurer depuis la sauvegarde
+```bash
+velero restore create --from-backup backup-addressbook-preprod --wait
 velero restore get
 ```
 
-#### 5. Vérifier la restauration
+#### 4. Vérifier la restauration
 ```bash
-# Vérifier que le namespace est recréé
-kubectl get namespaces | grep addressbook
-kubectl get pods -n addressbook-preprod
-kubectl get svc -n addressbook-preprod
-# Tester l'application restaurée
-curl http://tornado-preprod.k3s.local
+kubectl get namespaces | grep addressbook-preprod
+kubectl get all -n addressbook-preprod
+curl -sS http://tornado-preprod.k3s.local
 ```
 
-#### 6. Validation complète
-```bash
-# Vérifier les métriques dans Grafana
-# Vérifier les logs dans Loki
-```
+---
 
 ### Vérifier l'état du stockage de sauvegarde (S3 / MinIO)
 ```bash
@@ -91,11 +77,10 @@ Utiliser le backup créé précédemment pour restaurer l'environnement.
 
 ### Lancer la restauration
 ```bash
-velero restore create --from-backup backup-addressbook-prod
+velero restore create --from-backup backup-addressbook-prod --wait
 ```
 
 ### Vérifier l'état de la restauration
-```bash
 ```bash
 velero restore get
 ```
