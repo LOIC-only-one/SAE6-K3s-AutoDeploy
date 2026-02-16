@@ -31,7 +31,7 @@ velero restore get
 ```bash
 kubectl get namespaces | grep addressbook-preprod
 kubectl get all -n addressbook-preprod
-curl -sS http://tornado-preprod.k3s.local
+curl -sS http://tornado-preprod.k3s.local/health/
 ```
 
 ---
