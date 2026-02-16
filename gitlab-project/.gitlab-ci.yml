@@ -84,11 +84,17 @@ lint:
     - tar -xzf kube-linter-linux.tar.gz
     - chmod +x kube-linter
     - mv kube-linter /usr/local/bin/
-    # Install kube-score
-    - curl -LO https://github.com/zegl/kube-score/releases/latest/download/kube-score-linux-amd64.tar.gz
-    - tar -xzf kube-score-linux-amd64.tar.gz
-    - chmod +x kube-score
-    - mv kube-score /usr/local/bin/
+    # Install kube-score (robust)
+    - |
+      KUBE_SCORE_TGZ="kube-score-linux-amd64.tar.gz"
+      KUBE_SCORE_URL="https://github.com/zegl/kube-score/releases/latest/download/$KUBE_SCORE_TGZ"
+      if curl -fL -o "$KUBE_SCORE_TGZ" "$KUBE_SCORE_URL"; then
+        tar -xzf "$KUBE_SCORE_TGZ"
+        chmod +x kube-score
+        mv kube-score /usr/local/bin/
+      else
+        echo "Warning: kube-score download failed; continuing without kube-score"
+      fi
   script:
     # Kubernetes manifests linting
     - echo "=== Kubernetes Best Practices ==="
@@ -96,7 +102,11 @@ lint:
       find k8s-environments/ -name "*.yaml" -o -name "*.yml" | while read -r file; do
         echo "Linting $file"
         kube-linter lint "$file" --format json >> kube-linter-report.json || echo "Kube-linter warning for $file"
-        kube-score score "$file" --output-format ci >> kube-score-report.txt || echo "Kube-score warning for $file"
+        if command -v kube-score >/dev/null 2>&1; then
+          kube-score score "$file" --output-format ci >> kube-score-report.txt || echo "Kube-score warning for $file"
+        else
+          echo "kube-score not available; skipping"
+        fi
       done
     
     # Generate summary

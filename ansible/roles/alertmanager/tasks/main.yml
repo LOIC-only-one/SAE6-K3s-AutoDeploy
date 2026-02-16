@@ -6,11 +6,12 @@
     file: "{{ playbook_dir }}/group_vars/secrets.yml"
 
 - name: Créer le namespace monitoring s'il n'existe pas
-  kubernetes.core.k8s:
-    name: monitoring
-    api_version: v1
-    kind: Namespace
-    state: present
+  shell: |
+    if ! kubectl get namespace monitoring >/dev/null 2>&1; then
+      kubectl create namespace monitoring
+    fi
+  become: true
+  changed_when: false
 
 - name: Copier la configuration Alertmanager
   template:
@@ -18,9 +19,8 @@
     dest: /tmp/alertmanager-config.yaml
 
 - name: Appliquer la ConfigMap Alertmanager
-  kubernetes.core.k8s:
-    src: /tmp/alertmanager-config.yaml
-    state: present
+  shell: kubectl apply -f /tmp/alertmanager-config.yaml
+  become: true
 
 - name: Copier les règles d'alerte Prometheus
   template:
@@ -28,14 +28,12 @@
     dest: /tmp/prometheus-alerts.yaml
 
 - name: Appliquer les règles d'alerte
-  kubernetes.core.k8s:
-    src: /tmp/prometheus-alerts.yaml
-    state: present
+  shell: kubectl apply -f /tmp/prometheus-alerts.yaml
+  become: true
 
 - name: Déployer Alertmanager
-  kubernetes.core.k8s:
-    state: present
-    definition:
+  copy:
+    content: |
       apiVersion: apps/v1
       kind: Deployment
       metadata:
@@ -77,11 +75,16 @@
                 name: alertmanager-config
             - name: storage
               emptyDir: {}
+    dest: /tmp/alertmanager-deployment.yaml
+    mode: '0644'
+
+- name: Déployer Alertmanager - appliquer le manifeste
+  shell: kubectl apply -f /tmp/alertmanager-deployment.yaml
+  become: true
 
 - name: Créer le Service Alertmanager
-  kubernetes.core.k8s:
-    state: present
-    definition:
+  copy:
+    content: |
       apiVersion: v1
       kind: Service
       metadata:
@@ -94,11 +97,16 @@
         - port: 9093
           targetPort: 9093
         type: ClusterIP
+    dest: /tmp/alertmanager-service.yaml
+    mode: '0644'
+
+- name: Appliquer le Service Alertmanager
+  shell: kubectl apply -f /tmp/alertmanager-service.yaml
+  become: true
 
 - name: Créer l'Ingress Alertmanager
-  kubernetes.core.k8s:
-    state: present
-    definition:
+  copy:
+    content: |
       apiVersion: networking.k8s.io/v1
       kind: Ingress
       metadata:
@@ -118,6 +126,12 @@
                   name: alertmanager
                   port:
                     number: 9093
+    dest: /tmp/alertmanager-ingress.yaml
+    mode: '0644'
+
+- name: Appliquer l'Ingress Alertmanager
+  shell: kubectl apply -f /tmp/alertmanager-ingress.yaml
+  become: true
 
 - name: Afficher l'état d'Alertmanager
   debug:

@@ -267,42 +267,45 @@ Approfondir le **GitOps** (ex. ArgoCD) afin de rendre le CD encore plus déclara
 La SAE6.DevCloud.01 m’a permis de mettre en place une chaîne CI/CD complète et une infrastructure cloud-native reproductible. Le projet valide les apprentissages critiques du module, et démontre une capacité à concevoir, automatiser, sécuriser, superviser et fiabiliser un environnement d’exécution moderne.
 
 ---
-
 ## 8. Annexes (preuves détaillées)
 
-- **Annexe A — Réseau & accès** : bridge Proxmox, DNS, accès VPN.  ![image-20260215144330449](/home/id00l/Seafile/Nextcloud/BUT3/SAE6/DOCUMENTATIONS/DOCUMENTS/assets/image-20260215144330449.png)
+- **Annexe A — Réseau & accès** : bridge Proxmox, DNS, accès VPN.  
+
+  ![image-20260215144330449](assets/image-20260215144330449.png)
 
   *Configuration du bridge sur Proxmox*
 
-  ![image-20260215144415983](/home/id00l/Seafile/Nextcloud/BUT3/SAE6/DOCUMENTATIONS/DOCUMENTS/assets/image-20260215144415983.png)
+  ![image-20260216084710649](assets/image-20260216084710649.png)
 
   *Affichage de l’ip sur l’interface tailscale*
 
+  ![image-20260216084747870](assets/image-20260216084747870.png)
+
 - **Annexe B — Sécurité** : TLS/Cert-Manager, gestion des secrets, Trivy. 
 
-  ![image-20260215143618943](/home/id00l/Seafile/Nextcloud/BUT3/SAE6/DOCUMENTATIONS/DOCUMENTS/assets/image-20260215143618943.png)
+  ![image-20260216100349945](assets/image-20260216100349945.png)
 
   *Rapport de scan trivy present dans les artifacts gitlab-ce*
 
 - **Annexe C — Incidents & troubleshooting** : fiche incident (symptôme → cause → fix → prévention).  
 
-  ![image-20260215144122325](/home/id00l/Seafile/Nextcloud/BUT3/SAE6/DOCUMENTATIONS/DOCUMENTS/assets/image-20260215144122325.png)
+  ![image-20260216100523829](assets/image-20260216100523829.png)
 
   *Analyse de log sur le dashboard Loki sur Grafana pour diagnostiquer un pod*
 
 - **Annexe D — Expérimentations** : test HPA sous charge, chaos (panne/latence) + observations.  
 
-  ![image-20260215143452788](/home/id00l/Seafile/Nextcloud/BUT3/SAE6/DOCUMENTATIONS/DOCUMENTS/assets/image-20260215143452788.png)
+  ![image-20260216100603605](assets/image-20260216100603605.png)
 
   *Logs d’expérimentation sur les pods d’addressbook-preprod via Chaos*
 
 - **Annexe E — Exigences / MoSCoW** : exigences issues du cahier des charges, arbitrages.
 
-  ![gantt_sae6](/home/id00l/Seafile/Nextcloud/BUT3/SAE6/DOCUMENTATIONS/DOCUMENTS/assets/gantt_sae6.png)
+  ![gantt_maurer](assets/gantt_maurer.png)
 
 - **Annexe F — Documentation & traçabilité** : README, schémas, journal, conventions commits.  
 
-![image-20260215144639421](/home/id00l/Seafile/Nextcloud/BUT3/SAE6/DOCUMENTATIONS/DOCUMENTS/assets/image-20260215144639421.png)
+![image-20260216100729964](assets/image-20260216100729964.png)
 
 *Affichage des commits sur github*
 
@@ -319,29 +322,31 @@ La SAE6.DevCloud.01 m’a permis de mettre en place une chaîne CI/CD complète 
 
 - **Annexe H — Architecture** : schéma d’architecture global (couches) + inventaire composants.  
 
+A FAIRE
+
 - **Annexe I — Orchestration** : namespaces, paramètres par env, ressources, probes, HPA.  
 
-  ![image-20260215150026994](/home/id00l/Seafile/Nextcloud/BUT3/SAE6/DOCUMENTATIONS/DOCUMENTS/assets/image-20260215150026994.png)
+  ![image-20260216100755092](assets/image-20260216100755092.png)
 
   *Visualisation des différents namespaces présent sur le cluster K3s*
 
-  ![image-20260215150116758](/home/id00l/Seafile/Nextcloud/BUT3/SAE6/DOCUMENTATIONS/DOCUMENTS/assets/image-20260215150116758.png)
+  ![image-20260216100828078](assets/image-20260216100828078.png)
 
   *Mesure et configuration de la HPA basé sur le serveur de metrics natif à K3s*
 
 - **Annexe J — Résilience & DR** : Velero/MinIO
 
-  ![image-20260215150749629](/home/id00l/Seafile/Nextcloud/BUT3/SAE6/DOCUMENTATIONS/DOCUMENTS/assets/image-20260215150749629.png)
+  ![image-20260216101213101](assets/image-20260216101213101.png)
 
   *Référencement d’une backup de test sur le namespace addressbook-preprod*
 
 - **Annexe K — Microservices / sécurité runtime** : isolation, secrets, TLS, exposition.  
 
-  ![image-20260215152134850](/home/id00l/Seafile/Nextcloud/BUT3/SAE6/DOCUMENTATIONS/DOCUMENTS/assets/image-20260215152134850.png)
+  ![image-20260216100434740](assets/image-20260216100434740.png)
 
   *Certificat TLS delivré pour le domaine prometheus.K3s.local*
 
-  ![image-20260215152118389](/home/id00l/Seafile/Nextcloud/BUT3/SAE6/DOCUMENTATIONS/DOCUMENTS/assets/image-20260215152118389.png)
+  ![image-20260216100929977](assets/image-20260216100929977.png)
 
   *Ingress configuré pour utiliser le certificat prometheus.k3s.local*
 
@@ -389,11 +394,10 @@ La SAE6.DevCloud.01 m’a permis de mettre en place une chaîne CI/CD complète 
 
 - **Annexe M — CI/CD** : schéma pipeline, extraits .gitlab-ci.yml, règles/approvals/notify.
 
-  ![image-20260215151615450](/home/id00l/Seafile/Nextcloud/BUT3/SAE6/DOCUMENTATIONS/DOCUMENTS/assets/image-20260215151615450.png)
+  ![image-20260216101047362](assets/image-20260216101047362.png)
 
   *Visualisation des étapes de la pipeline Gitlab-ci*
 
-  ![image-20260215151656039](/home/id00l/Seafile/Nextcloud/BUT3/SAE6/DOCUMENTATIONS/DOCUMENTS/assets/image-20260215151656039.png)
+  ![image-20260216101106942](assets/image-20260216101106942.png)
 
   *Visualisation des notifications sur discord lors du passage des étapes critiques de la pipeline*
-
