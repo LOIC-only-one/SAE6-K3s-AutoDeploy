@@ -48,3 +48,6 @@ Thumbs.db
 *.pem
 *.key
 .env
+
+# Plans Terraform : contiennent les variables (tokens) en clair
+*tfplan

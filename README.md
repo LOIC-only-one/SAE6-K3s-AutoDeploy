@@ -1,7 +1,80 @@
-# SAE6 - Infrastructure as Code pour Application Tornado
+# SAE6 · K3s AutoDeploy
+
+**Infrastructure as Code de bout en bout : Terraform crée les VM sur Proxmox, Ansible installe GitLab et un cluster K3s, puis une chaîne CI/CD teste, scanne et déploie une application Tornado sur trois environnements, avec supervision et chaos engineering.**
+
+![Terraform](https://img.shields.io/badge/Terraform-Proxmox-7B42BC?style=flat-square&logo=terraform&logoColor=white)
+![Ansible](https://img.shields.io/badge/Ansible-12%20rôles-EE0000?style=flat-square&logo=ansible&logoColor=white)
+![K3s](https://img.shields.io/badge/K3s-Kubernetes-FFC61C?style=flat-square&logo=k3s&logoColor=black)
+![GitLab CI](https://img.shields.io/badge/GitLab-CI%2FCD-FC6D26?style=flat-square&logo=gitlab&logoColor=white)
+![Prometheus](https://img.shields.io/badge/Prometheus-Grafana-E6522C?style=flat-square&logo=prometheus&logoColor=white)
+![Chaos Mesh](https://img.shields.io/badge/Chaos-Mesh-3D85C6?style=flat-square)
+
+Projet de SAE (BUT R&T, 3ᵉ année). Une seule commande Terraform puis un playbook suffisent pour passer d'un hyperviseur vide à une plateforme complète : forge Git, registre, cluster Kubernetes, pipeline de déploiement, métriques, logs, sauvegardes et tests de résilience.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart TB
+    subgraph IAC["Poste d'administration"]
+        TF[Terraform] -->|génère| INV[/inventory.ini/]
+        INV --> ANS[Ansible · site.yml]
+    end
+    TF -->|API Proxmox| PVE
+    subgraph PVE["Proxmox VE"]
+        GL[gitlab-vm<br/>GitLab + Runner + Docker]
+        M[k3s-master<br/>control plane]
+        C1[k3s-client1]
+        C2[k3s-client2]
+    end
+    ANS -->|SSH| GL
+    ANS -->|SSH| M
+    ANS -->|SSH| C1
+    ANS -->|SSH| C2
+    M --- C1
+    M --- C2
+    subgraph K8S["Cluster K3s"]
+        APP[Tornado<br/>test · preprod · production]
+        MON[Prometheus · Grafana<br/>Alertmanager · Loki]
+        OPS[cert-manager · Velero<br/>Chaos Mesh]
+    end
+    M --> K8S
+    GL -->|kubectl deploy| APP
+```
+
+| VM | Rôle | vCPU / RAM |
+|---|---|---|
+| `gitlab-vm` | GitLab, GitLab Runner, Docker | 2 / 16 Go |
+| `k3s-master` | Control plane K3s, outils du cluster | 2 / 4 Go |
+| `k3s-client1`, `k3s-client2` | Nœuds de travail | 2 / 2 Go |
+
+## Pipeline CI/CD
+
+```mermaid
+flowchart LR
+    B[build] --> L[lint] --> T[tests<br/>unitaires + intégration] --> S[trivy-scan<br/>sécurité]
+    S --> DT[deploy-test] --> DP[deploy-preprod] --> CH[chaos-testing<br/>manuel]
+    CH --> PR[deploy-production<br/>manuel]
+    PR --> N[notify<br/>Discord]
+```
+
+Chaque commit sur `main` est construit, vérifié et scanné, puis déployé automatiquement en test et en préproduction. Les tests de chaos et la mise en production restent déclenchés à la main.
+
+## Ordre de déploiement (Ansible)
+
+```mermaid
+flowchart LR
+    A[common] --> B[docker] --> C[gitlab<br/>+ runner] --> D[k3s-master] --> E[k3s-client] --> F[k3s-cicd] --> G[cert-manager] --> H[chaos-mesh] --> I[monitoring<br/>+ logging] --> J[velero]
+```
+
+## Planning
+
+![Diagramme de Gantt](DOCUMENTATIONS/DOCUMENTS/assets/gantt_maurer.png)
+
+---
 
 ## Table des matières
-- [Vue d'ensemble](#vue-densemble)
 - [Architecture des fichiers](#architecture-des-fichiers)
 - [Prérequis](#prérequis)
 - [1. Configuration des environnements et des variables](#1-configuration-des-environnements-et-des-variables)
@@ -9,12 +82,6 @@
 - [3. Déploiement avec Ansible](#3-déploiement-avec-ansible)
 - [4. Vérification du déploiement](#4-vérification-du-déploiement)
 - [Notes et limitations](#notes-et-limitations)
-
-![Gantt Chart](DOCUMENTATIONS/DOCUMENTS/assets/gantt_maurer.png)
-
-## Vue d'ensemble
-
-Cette documentation guide l'installation et la mise en place d'une infrastructure as code pour une application Tornado utilisant Terraform et Ansible. Le projet déploie automatiquement un cluster K3s avec GitLab, monitoring (Prometheus/Grafana), et l'application dans trois environnements (test, préprod, production).
 
 ## Architecture des fichiers
 
@@ -34,7 +101,6 @@ Le projet est organisé selon la structure suivante :
   - `variables.tf` : Définition des variables d'entrée
   - `outputs.tf` : Valeurs de sortie (adresses IP, etc.)
   - `terraform.tfvars` : Valeurs concrètes des variables
-  - `tfplan` : Plan d'exécution généré (fichier binaire)
 
 - **gitlab-project/** : Application source et CI/CD
   - `Dockerfile` : Construction de l'image conteneurisée
@@ -328,3 +394,7 @@ Accédez aux services déployés :
 - CI/CD via GitLab avec runners auto-hébergés
 
 Pour plus de détails, consultez `DOCUMENTATIONS/DEMONSTRATION/`.
+
+---
+
+Projet de [Loïc Maurer](https://github.com/LOIC-only-one) · Infrastructure as Code & DevOps
